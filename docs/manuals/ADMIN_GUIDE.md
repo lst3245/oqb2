@@ -744,6 +744,7 @@ A DB-backed page for runtime tunables. Changes apply immediately to the running 
 | SMS sign-in | `SMS_SSO_ENABLED`, `SMS_LOGIN_BUTTON_ENABLED`, `SMS_JIT_ENABLED`, `SMS_FEED_ENABLED`, `SMS_FEED_BRAKE_MIN`, `SMS_FEED_BRAKE_PCT`, `SMS_EMBED_ENABLED` | See section 5 "SMS sign-in (when enabled)" and [SMS_SSO_DEPLOYMENT.md](SMS_SSO_DEPLOYMENT.md). `SMS_LOGIN_BUTTON_ENABLED` (off by default) shows **Sign in with SMS** on the OQB login page; leave it off when staff should open OQB only from inside the SMS. `SMS_EMBED_ENABLED` lets the SMS show OQB inside its own page (HTTPS only); leave it off otherwise. |
 | Requests and Review | `REQUESTS_ENABLED`, `REQUESTS_MIN_REPORT_LEVEL`, `REQUESTS_MAX_ATTACHMENT_MB`, `REQUESTS_MAX_ATTACHMENTS_PER_MESSAGE` | Turn Requests on or off, the lowest role that may report (default `user`; `viewer` lets view-only staff report too), and attachment limits (20 MB, 10 files per message). |
 | AI agent | `AGENT_MCP_ENABLED`, `AGENT_MCP_ALLOWED_IPS`, `AGENT_DEFAULT_NAME` | The AI agent endpoint (off by default) and the addresses allowed to call it (default this computer only). See "AI agent endpoint" below. |
+| Chat links | `CHAT_LINKS_ENABLED`, `CHAT_LINKS_RATE_LIMIT_PER_MINUTE`, `CHAT_LINKS_MAX_TURNS_PER_SESSION`, `CHAT_LINKS_UNSAVED_RETENTION_DAYS` | Turn Chat Links on or off, messages per minute from one address (10), the most messages in one chat (50) and how long unsaved chats are kept (7 days). See "Chat Links" below. |
 | Sign-in and sessions | `CSRF_MODE`, `PASSWORD_SESSION_LIMITS`, `PASSWORD_REMEMBER_DAYS` | `CSRF_MODE`: keep `enforce`; `report` only logs refused posts (first days of a deployment). Password sessions end after 12 h or 2 h idle unless **Remember me** was ticked (unlinked accounts only, up to `PASSWORD_REMEMBER_DAYS`, 0 hides the box). SMS sessions always end after 12 h / 2 h idle. |
 
 The authoritative list with types, ranges, and defaults is [docs/core/06-system-settings.md](../core/06-system-settings.md).
@@ -771,7 +772,7 @@ Secrets and infrastructure paths are intentionally NOT exposed here:
 - `SOURCE_PATH`, `OUTPUT_PATH`, `DOC_THUMBNAIL_PATH`
 - `PANDOC_PATH`
 - `LLM_API_KEY` (global fallback LLM key), `LLM_KEY_SECRET` (Fernet secret for encrypting endpoint keys — rotating it invalidates stored keys)
-- `AGENT_API_TOKEN` (the AI agent's key), `REQUESTS_PATH` (where request attachments are kept; default `STORAGE_PATH\Requests`)
+- `AGENT_API_TOKEN` (the AI agent's key), `REQUESTS_PATH` (where request attachments are kept; default `STORAGE_PATH\Requests`), `CHAT_LINKS_PATH` (images sent in chat links; default `STORAGE_PATH\ChatLinks`)
 
 Edit these in `.env` and restart the server.
 
@@ -789,6 +790,28 @@ To set it up:
 **Waking the agent at once (optional).** If the agent's platform gives its routine a webhook URL (for example a Grok Bot routine), put it in `.env` as `AGENT_WAKE_WEBHOOK_URL` (HTTPS), with `AGENT_WAKE_WEBHOOK_SECRET` if the routine checks a secret, and restart. OQB then calls that URL whenever a teacher's or admin's action leaves a request waiting for the agent: a new report, an answer to the agent's question, an approval or rejection. The agent starts within seconds instead of at its next scheduled run. The call carries only the request number, status, subject, title and linked QIDs, never the message text. If the call fails, nothing changes for the teacher; the agent's regular schedule still picks the request up.
 
 To stop the agent at once, turn `AGENT_MCP_ENABLED` off; the endpoint then answers "not found". To review what it did, ask it (or a developer) for `list_agent_actions`, check the request threads it posted in, and use **Restore Points** to undo tag changes.
+
+### Chat Links (pre-defined prompt chats)
+
+**Admin → Chat Links** (super admins) publishes a chat with a fixed instruction for the model, shared as a link and a QR code. Example: a Chinese-writing tutor that looks at a photo of a student's essay and gives advice on the second paragraph, but never writes it for them. The people using the link do not need an OQB account unless you ask for one.
+
+1. Click **New chat link** and fill in:
+   - **Title** (shown at the top of the chat page), **Description** (optional; only admins see it).
+   - **System prompt**: what the model must and must not do; it applies to every message.
+   - **Welcome message** (optional, Markdown): shown first, for example "Take a photo of your essay and send it".
+   - **What people can send**: text, images, or both, and **Images per message**. Images need an endpoint with **Vision** on.
+   - **Replies**: unlimited (up to the hard cap in System Settings), or a number of follow-up messages. `0` = one message and one reply.
+   - **Save chats so super admins can read them later**: on = every chat appears under **Saved chats**. Off = you cannot read them; the server deletes them after the retention period.
+   - **Ask for a name before the chat starts**, with a label such as "Name and class number".
+   - **LLM endpoint**, and optionally **Max reply tokens** and **Messages per day for this link**.
+   - **Access**: leave both off for anyone with the link; add a **Password**, **Require an OQB sign-in**, or both.
+   - **Expires** (optional) and **Enabled**.
+2. Click **Create chat link**. The **Share** card shows the link (**Copy link**, **Open**) and the QR code (**Copy QR image**, PNG and SVG download).
+3. Edit the link at any time; users see the change on their next message. **New link (revoke the old one)** retires the old link and QR (for example after it reached the wrong class). **Turn off** stops it at once ("not found" for users); an expired link says it has expired. You can still open a turned-off or expired link yourself as a preview.
+
+Users' browsers keep a copy of their chat. When they open the link again they choose **Continue previous chat** or **Start a new chat**. The reply limit is counted on the server, so starting over or clearing the browser does not reset an ongoing chat, but a new chat is a new allowance (the per-minute limit and the daily cap still apply).
+
+**Delete** asks you to type the title and removes the link with all its chats and images.
 
 ### Tips
 

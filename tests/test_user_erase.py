@@ -74,7 +74,8 @@ class EraseCase(DbTestCase):
         """Everything a user can own or be named in, plus another user's data
         that must survive. Returns a dict of ids / paths."""
         from app import db
-        from app.models import (AuthAuditLog, ExternalIdentity, FileSection, FileShare, GeneratedFile,
+        from app.models import (AuthAuditLog, ChatLink, ChatLinkSession, ExternalIdentity,
+                                FileSection, FileShare, GeneratedFile,
                                 PromptOverride, PromptVariant, Question, ReviewBatch, ReviewItem,
                                 SavedFilter, SavedGenerationProfile, SavedQuestionSet, SmsSnapshot,
                                 SmsSubjectMap, SmsTrustIssuer, SmsTrustKey, SubjectPromptNote,
@@ -143,6 +144,8 @@ class EraseCase(DbTestCase):
         req = self.add(SupportRequest(title='r', reporter_id=uid, closed_by=uid))
         self.add(SupportRequestMessage(request_id=req.id, author_kind='user', author_user_id=uid),
                  SupportRequestRead(user_id=uid, request_id=req.id))
+        link = self.add(ChatLink(token=f'erase-{uid}', title='c', system_prompt='p', created_by=uid))
+        self.add(ChatLinkSession(link_id=link.id, public_id=f'erase-session-{uid}', user_id=uid))
         q = db.session.get(Question, self.questions['MATC'])
         q.verified_by = uid
         self.add(AuthAuditLog(event='password_login', outcome='ok', user_id=uid),

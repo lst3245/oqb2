@@ -38,6 +38,7 @@ D:\oqb2\
     review.py review_service.py           Review: proposed-change batches, one-by-one apply / reject (ADR-022)
     support_requests.py support_requests_service.py   Requests: issue threads, attachments, approval gate (ADR-022)
     agent_mcp.py agent_mcp_tools.py       POST /mcp for the external AI agent: JSON-RPC transport + tool registry (ADR-021)
+    chat_links/          standalone, removable: public pre-defined prompt chats /chat/<token> + super-admin pages (ADR-024)
   scripts/oqb_mcp_stdio.py   optional stdio bridge from an MCP client to /mcp
   templates/             Jinja2; base.html layout; admin_*.html; partials/ for HTMX + shared modals
   static/                img/ (logos), markup/ (PWA manifest, sw.js, icon); css/ js/ are empty placeholders

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t('Saved chats - Question Bank') }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 px-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="mb-0"><i class="bi bi-chat-left-text"></i> {{ t('Saved chats') }}: {{ link.title }}</h2>
+        <a href="{{ url_for('chat_links_admin.edit', link_id=link.id) }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> {{ t('Edit chat link') }}
+        </a>
+    </div>
+    <hr>
+    {% if not link.save_chats %}
+    <div class="alert alert-info">{{ t('Save chats is off for this link, so its chats are not listed.') }}</div>
+    {% else %}
+    <table class="table table-sm table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>{{ t('Started') }}</th>
+                <th>{{ t('Name') }}</th>
+                <th>{{ t('OQB user') }}</th>
+                <th>{{ t('Messages sent') }}</th>
+                <th>{{ t('Last message') }}</th>
+                <th>{{ t('Address') }}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr>
+                <td class="small"><span class="js-local-time" data-utc="{{ item.created }}">{{ item.created }}</span></td>
+                <td>{{ item.s.display_name or '—' }}</td>
+                <td class="small">{{ item.username or '—' }}</td>
+                <td>{{ item.s.user_turns }}</td>
+                <td class="small">{% if item.last %}<span class="js-local-time" data-utc="{{ item.last }}">{{ item.last }}</span>{% else %}—{% endif %}</td>
+                <td class="small text-muted">{{ item.s.ip or '' }}</td>
+                <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('chat_links_admin.session_view', session_id=item.s.id) }}">{{ t('Read') }}</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-muted">{{ t('No chats yet.') }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.js-local-time').forEach(el => {
+        el.textContent = window.oqbFormatLocalTime(el.dataset.utc);
+    });
+</script>
+{% endblock %}

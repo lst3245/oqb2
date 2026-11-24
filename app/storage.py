@@ -96,6 +96,13 @@ def requests_path() -> str:
     return os.path.abspath(base)
 
 
+def chat_links_path() -> str:
+    """Images sent in chat links (``ChatLinks/<link_id>/<session>/``).
+    Written and purged only by ``app/chat_links/service.py``."""
+    base = current_app.config.get('CHAT_LINKS_PATH') or os.path.join(storage_path(), 'ChatLinks')
+    return os.path.abspath(base)
+
+
 def request_dir(request_id) -> str | None:
     """Folder of one request's attachments (not auto-created), or ``None``."""
     try:

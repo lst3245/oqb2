@@ -45,3 +45,5 @@ pypdf>=4.0
 rapidfuzz>=3.0
 pytesseract>=0.3.10
 PyJWT>=2.8,<3
+# Chat links: QR code of each link's URL (PNG via Pillow, SVG built in).
+qrcode>=7.4

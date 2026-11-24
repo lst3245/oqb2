@@ -110,6 +110,12 @@ class Config:
     # [tunable] Attachment limits per file (MB) and per message.
     REQUESTS_MAX_ATTACHMENT_MB = int(os.getenv('REQUESTS_MAX_ATTACHMENT_MB', '20'))
     REQUESTS_MAX_ATTACHMENTS_PER_MESSAGE = int(os.getenv('REQUESTS_MAX_ATTACHMENTS_PER_MESSAGE', '10'))
+    # [tunable] Chat links (docs/modules/chat-links.md): on / off, messages
+    # per minute per client address, hard cap per chat, unsaved retention.
+    CHAT_LINKS_ENABLED = os.getenv('CHAT_LINKS_ENABLED', '1').strip().lower() in ('1', 'true', 'yes', 'on')
+    CHAT_LINKS_RATE_LIMIT_PER_MINUTE = int(os.getenv('CHAT_LINKS_RATE_LIMIT_PER_MINUTE', '10'))
+    CHAT_LINKS_MAX_TURNS_PER_SESSION = int(os.getenv('CHAT_LINKS_MAX_TURNS_PER_SESSION', '50'))
+    CHAT_LINKS_UNSAVED_RETENTION_DAYS = int(os.getenv('CHAT_LINKS_UNSAVED_RETENTION_DAYS', '7'))
 
     # Database settings
     DB_HOST = os.getenv('DB_HOST', 'localhost')
@@ -148,6 +154,9 @@ class Config:
     # Requests — attachments of issue reports, one folder per request
     # (permanent, unlike System/). Served only through /requests routes.
     REQUESTS_PATH = os.getenv('REQUESTS_PATH', os.path.join(STORAGE_PATH, 'Requests'))
+    # Chat links — images people send in a chat link, one folder per chat.
+    # Served only through /chat and /admin/chat-links routes.
+    CHAT_LINKS_PATH = os.getenv('CHAT_LINKS_PATH', os.path.join(STORAGE_PATH, 'ChatLinks'))
 
     # OUTPUT_PATH is now a LEGACY base, kept for backward compatibility: it is
     # the fallback location for generated files created before the per-user

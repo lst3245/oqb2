@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="{{ OQB_HTML_LANG }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ link.title }}</title>
+    {% if OQB_UI_LANG == 'zh' %}
+    <script src="{{ url_for('i18n.catalogue_js', lang='zh') }}?v={{ OQB_I18N_VERSION }}"></script>
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/i18n.js') }}?v=3"></script>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script src="{{ url_for('static', filename='js/csrf.js') }}?v=1"></script>
+    <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
+    <style>
+        body { background: #f5f6f8; }
+        .cl-wrap { max-width: 48rem; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+        .cl-header { background: #fff; border-bottom: 1px solid #dee2e6; position: sticky; top: 0; z-index: 10; }
+        .cl-messages { flex: 1; padding: 1rem; }
+        .cl-bubble { max-width: 85%; padding: .75rem 1rem; border-radius: 1rem; margin-bottom: .75rem; overflow-wrap: anywhere; }
+        .cl-user { margin-left: auto; background: #0d6efd; color: #fff; white-space: pre-wrap; border-bottom-right-radius: .25rem; }
+        .cl-assistant { background: #fff; border: 1px solid #dee2e6; border-bottom-left-radius: .25rem; }
+        .cl-assistant :last-child { margin-bottom: 0; }
+        .cl-assistant pre { background: #f1f3f5; padding: .5rem; border-radius: .375rem; white-space: pre-wrap; }
+        .cl-assistant table { border-collapse: collapse; }
+        .cl-assistant td, .cl-assistant th { border: 1px solid #dee2e6; padding: .25rem .5rem; }
+        .cl-bubble img.cl-thumb { max-height: 160px; max-width: 100%; border-radius: .5rem; margin-top: .25rem; }
+        .cl-error { background: #f8d7da; color: #842029; border: 1px solid #f5c2c7; }
+        .cl-composer { background: #fff; border-top: 1px solid #dee2e6; position: sticky; bottom: 0; padding: .75rem; }
+        .cl-staged img { height: 64px; border-radius: .375rem; border: 1px solid #dee2e6; }
+        .cl-staged .cl-staged-item { position: relative; display: inline-block; margin-right: .5rem; }
+        .cl-staged .cl-staged-item button { position: absolute; top: -8px; right: -8px; padding: 0 .3rem; line-height: 1.2; }
+        .cl-typing::after { content: '…'; animation: cl-blink 1s infinite; }
+        @keyframes cl-blink { 50% { opacity: .2; } }
+        .cl-drop { outline: 3px dashed #0d6efd; outline-offset: -6px; }
+    </style>
+</head>
+<body>
+<div class="cl-wrap">
+    <header class="cl-header px-3 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <h1 class="h5 mb-0 flex-grow-1">{{ link.title }}</h1>
+            {% if mode == 'chat' %}
+            <span class="small text-muted d-none" id="clRemaining"></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="clNewChat">
+                <i class="bi bi-plus-lg"></i> {{ t('New chat') }}
+            </button>
+            {% endif %}
+        </div>
+        {% if preview %}
+        <div class="alert alert-warning py-1 px-2 small mt-2 mb-0">{{ t('Preview: this link is turned off or has expired. Only super admins can open it.') }}</div>
+        {% endif %}
+    </header>
+
+    {% if mode == 'password' %}
+    <main class="p-4">
+        {% if link.description %}<p class="text-muted" style="white-space: pre-wrap">{{ link.description }}</p>{% endif %}
+        <form method="post" action="{{ url_for('chat_links_public.unlock', token=link.token) }}" class="card card-body" style="max-width: 24rem">
+            {{ csrf_field() }}
+            <label class="form-label" for="clPassword">{{ t('Enter the password to use this chat.') }}</label>
+            <input type="password" class="form-control mb-2" id="clPassword" name="password" required autofocus>
+            {% if error %}<div class="text-danger small mb-2">{{ error }}</div>{% endif %}
+            <button type="submit" class="btn btn-primary">{{ t('Continue') }}</button>
+        </form>
+    </main>
+    {% else %}
+    <main class="cl-messages" id="clMessages">
+        {% if link.description %}<p class="text-muted small" style="white-space: pre-wrap">{{ link.description }}</p>{% endif %}
+        {% if not config.endpointOk %}
+        <div class="alert alert-danger">{{ t('This chat is not set up yet. Ask the person who shared it.') }}</div>
+        {% endif %}
+
+        <div id="clResume" class="card card-body mb-3 d-none">
+            <p class="mb-2" id="clResumeText"></p>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-primary btn-sm" id="clResumeContinue">{{ t('Continue previous chat') }}</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="clResumeNew">{{ t('Start a new chat') }}</button>
+            </div>
+        </div>
+
+        <div id="clNameStep" class="card card-body mb-3 d-none" style="max-width: 24rem">
+            <label class="form-label" for="clName">{{ name_label or t('Your name') }}</label>
+            <input type="text" class="form-control mb-2" id="clName" maxlength="120" autocomplete="name">
+            <div class="text-danger small mb-2 d-none" id="clNameError"></div>
+            <button type="button" class="btn btn-primary" id="clNameStart">{{ t('Start') }}</button>
+        </div>
+
+        <div id="clThread">
+            {% if welcome_html %}<div class="cl-bubble cl-assistant md-body" id="clWelcome">{{ welcome_html|safe }}</div>{% endif %}
+        </div>
+        <div id="clLocalCopy" class="d-none">
+            <div class="alert alert-secondary small">{{ t('This chat is no longer kept on the server. Below is the copy saved in this browser. Start a new chat to continue.') }}</div>
+            <div id="clLocalThread"></div>
+        </div>
+    </main>
+
+    <footer class="cl-composer d-none" id="clComposer">
+        <div class="cl-staged mb-2 d-none" id="clStaged"></div>
+        <div class="text-danger small mb-1 d-none" id="clComposerError"></div>
+        <div class="d-flex gap-2 align-items-end">
+            {% if link.allow_images %}
+            <input type="file" id="clFile" accept="image/*" multiple class="d-none">
+            <button type="button" class="btn btn-outline-secondary" id="clAttach" title="{{ t('Attach images') }}" aria-label="{{ t('Attach images') }}">
+                <i class="bi bi-camera"></i>
+            </button>
+            {% endif %}
+            {% if link.allow_text %}
+            <textarea class="form-control" id="clInput" rows="2" maxlength="8000" placeholder="{{ t('Type a message…') }}"></textarea>
+            {% else %}
+            <div class="flex-grow-1 small text-muted">{{ t('Attach a photo, then press Send.') }}</div>
+            {% endif %}
+            <button type="button" class="btn btn-primary" id="clSend" aria-label="{{ t('Send') }}"><i class="bi bi-send"></i></button>
+        </div>
+        <div class="small text-muted mt-1 d-none" id="clLimitNote">{{ t('You have used all the replies for this chat.') }}</div>
+    </footer>
+    {% endif %}
+</div>
+
+{% if mode == 'chat' %}
+<script type="application/json" id="clConfig">{{ config|tojson }}</script>
+<script src="{{ url_for('static', filename='js/chat_link.js') }}?v=1"></script>
+{% endif %}
+</body>
+</html>

@@ -556,6 +556,9 @@
                                 <li><a class="dropdown-item" href="{{ url_for('admin.settings_page') }}"><i class="bi bi-sliders"></i> {{ t('System Settings') }}</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('admin.llm_endpoints_page') }}"><i class="bi bi-robot"></i> {{ t('LLM Endpoints') }}</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('admin.prompts_page') }}"><i class="bi bi-chat-square-text"></i> {{ t('AI Prompts') }}</a></li>
+                                {% if config.get('CHAT_LINKS_ENABLED', True) %}
+                                <li><a class="dropdown-item" href="{{ url_for('chat_links_admin.index') }}"><i class="bi bi-qr-code"></i> {{ t('Chat Links') }}</a></li>
+                                {% endif %}
                                 {% endif %}
                             </ul>
                         </li>

@@ -1,0 +1,65 @@
+<script>
+    // Chat links admin helpers: copy link, QR modal (docs/modules/chat-links.md).
+    const chatLinkQrState = { id: null, url: '' };
+    const CHAT_LINK_QR_BASE = {{ url_for('chat_links_admin.index')|tojson }};
+
+    function chatLinkToast(message, level) {
+        const div = document.createElement('div');
+        div.className = 'alert alert-' + (level || 'success') + ' position-fixed shadow-sm';
+        div.style.cssText = 'top:1rem;right:1rem;z-index:2000;min-width:16rem;';
+        div.textContent = message;
+        document.body.appendChild(div);
+        setTimeout(() => div.remove(), 3000);
+    }
+
+    function chatLinkCopy(url) {
+        const done = () => chatLinkToast(OQB.t('Link copied.'));
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(url).then(done, () => chatLinkCopyFallback(url, done));
+        } else {
+            chatLinkCopyFallback(url, done);
+        }
+    }
+
+    function chatLinkCopyFallback(text, done) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        ta.remove();
+        if (ok) done(); else chatLinkToast(OQB.t('Could not copy. Select the link and copy it by hand.'), 'warning');
+    }
+
+    function chatLinkQrUrl(id, ext, download) {
+        return CHAT_LINK_QR_BASE + id + '/qr.' + ext + (download ? '?download=1' : '');
+    }
+
+    function chatLinkShowQr(id, url, title) {
+        chatLinkQrState.id = id;
+        chatLinkQrState.url = url;
+        document.getElementById('chatLinkQrTitle').textContent = title;
+        document.getElementById('chatLinkQrUrl').textContent = url;
+        document.getElementById('chatLinkQrImg').src = chatLinkQrUrl(id, 'png') + '?t=' + Date.now();
+        document.getElementById('chatLinkQrPng').href = chatLinkQrUrl(id, 'png', true);
+        document.getElementById('chatLinkQrSvg').href = chatLinkQrUrl(id, 'svg', true);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('chatLinkQrModal')).show();
+    }
+
+    async function chatLinkCopyQr() {
+        if (!(navigator.clipboard && window.ClipboardItem && window.isSecureContext)) {
+            chatLinkToast(OQB.t('This browser can only copy images on an HTTPS page. Use Download PNG instead.'), 'warning');
+            return;
+        }
+        try {
+            const resp = await fetch(chatLinkQrUrl(chatLinkQrState.id, 'png'));
+            const blob = await resp.blob();
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            chatLinkToast(OQB.t('QR code copied.'));
+        } catch (e) {
+            chatLinkToast(OQB.t('Could not copy the QR code. Use Download PNG instead.'), 'warning');
+        }
+    }
+</script>

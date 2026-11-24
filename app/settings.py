@@ -693,6 +693,31 @@ REGISTRY: 'OrderedDict[str, _Spec]' = OrderedDict([
         help='Most files one request message can carry. Default 10.',
         min=1, max=50,
     )),
+
+    # Chat links (docs/modules/chat-links.md, standalone)
+    ('CHAT_LINKS_ENABLED', _spec(
+        'CHAT_LINKS_ENABLED', 'bool', group='Chat links',
+        label='Chat links',
+        help='Let super admins publish pre-defined prompt chats at /chat/<code> and share them by link or QR code. Off: the Chat Links pages and every /chat link answer 404.',
+    )),
+    ('CHAT_LINKS_RATE_LIMIT_PER_MINUTE', _spec(
+        'CHAT_LINKS_RATE_LIMIT_PER_MINUTE', 'int', group='Chat links',
+        label='Chat link messages per minute (per address)',
+        help='Most chat-link messages one client address may send per minute, across all links. Protects the LLM budget when a link is public. Default 10.',
+        min=1, max=600,
+    )),
+    ('CHAT_LINKS_MAX_TURNS_PER_SESSION', _spec(
+        'CHAT_LINKS_MAX_TURNS_PER_SESSION', 'int', group='Chat links',
+        label='Chat link messages per chat (hard cap)',
+        help='Most messages a person can send in one chat, even when the link allows unlimited replies. Default 50.',
+        min=1, max=1000,
+    )),
+    ('CHAT_LINKS_UNSAVED_RETENTION_DAYS', _spec(
+        'CHAT_LINKS_UNSAVED_RETENTION_DAYS', 'int', group='Chat links',
+        label='Keep unsaved chats for (days)',
+        help='For links with "Save chats" off, the server still keeps each chat so its reply limit holds and it can be resumed. Its messages and images are deleted after this many days without activity. Default 7.',
+        min=1, max=365,
+    )),
 ])
 
 

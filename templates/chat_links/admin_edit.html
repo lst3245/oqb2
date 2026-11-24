@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+
+{% block title %}{% if link %}{{ t('Edit chat link - Question Bank') }}{% else %}{{ t('New chat link - Question Bank') }}{% endif %}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .chat-link-qr { width: 220px; height: 220px; image-rendering: pixelated; }
+    #system_prompt { font-family: var(--bs-font-monospace); font-size: .875rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% macro val(name, current, default='') -%}
+{%- if form is not none -%}{{ form.get(name, '') }}{%- elif link -%}{{ current if current is not none else '' }}{%- else -%}{{ default }}{%- endif -%}
+{%- endmacro %}
+{% macro checked(name, current, default=false) -%}
+{%- if form is not none -%}{{ 'checked' if form.get(name) else '' }}{%- elif link -%}{{ 'checked' if current else '' }}{%- else -%}{{ 'checked' if default else '' }}{%- endif -%}
+{%- endmacro %}
+{% set limited = (form.get('followups_mode') == 'limited') if form is not none else (link is not none and link.max_followups is not none) %}
+{% set selected_endpoint = (form.get('llm_config_id')|int(0)) if form is not none else (link.llm_config_id if link else 0) %}
+<div class="container-fluid mt-4 px-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="mb-0"><i class="bi bi-chat-square-text"></i>
+            {% if link %}{{ t('Edit chat link') }}{% else %}{{ t('New chat link') }}{% endif %}</h2>
+        <a href="{{ url_for('chat_links_admin.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> {{ t('Chat Links') }}
+        </a>
+    </div>
+    <hr>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <form method="post" id="chatLinkForm"
+                  action="{{ url_for('chat_links_admin.edit', link_id=link.id) if link else url_for('chat_links_admin.new') }}">
+                {{ csrf_field() }}
+                <div class="mb-3">
+                    <label class="form-label" for="title">{{ t('Title') }}</label>
+                    <input type="text" class="form-control" id="title" name="title" maxlength="200" required
+                           value="{{ val('title', link.title if link else none) }}">
+                    <div class="form-text">{{ t('Shown at the top of the chat page.') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="description">{{ t('Description (optional)') }}</label>
+                    <textarea class="form-control" id="description" name="description" rows="2">{{ val('description', link.description if link else none) }}</textarea>
+                    <div class="form-text">{{ t('Instructions for the people who open the link, e.g. "Take a photo of your second paragraph."') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="system_prompt">{{ t('System prompt') }}</label>
+                    <textarea class="form-control" id="system_prompt" name="system_prompt" rows="10" required>{{ val('system_prompt', link.system_prompt if link else none) }}</textarea>
+                    <div class="form-text">{{ t('Sent to the model before every conversation. Users never see it. Say what the assistant must and must not do.') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="welcome_message">{{ t('Welcome message (optional)') }}</label>
+                    <textarea class="form-control" id="welcome_message" name="welcome_message" rows="2">{{ val('welcome_message', link.welcome_message if link else none) }}</textarea>
+                    <div class="form-text">{{ t('Shown as the first assistant message. Markdown is allowed.') }}</div>
+                </div>
+
+                <h5 class="mt-4">{{ t('Model') }}</h5>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <label class="form-label" for="llm_config_id">{{ t('LLM endpoint') }}</label>
+                        <select class="form-select" id="llm_config_id" name="llm_config_id" required>
+                            <option value="">{{ t('Choose an endpoint') }}</option>
+                            {% for cid, name, model, vision, enabled in endpoints %}
+                            <option value="{{ cid }}" data-vision="{{ '1' if vision else '0' }}" {{ 'selected' if cid == selected_endpoint else '' }}>
+                                {{ name }} ({{ model }}){% if vision %} · {{ t('vision') }}{% endif %}{% if not enabled %} · {{ t('disabled') }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text text-warning d-none" id="visionWarning">{{ t('This endpoint cannot see images. Choose a vision endpoint or turn images off.') }}</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="max_output_tokens">{{ t('Max reply tokens (optional)') }}</label>
+                        <input type="number" class="form-control" id="max_output_tokens" name="max_output_tokens" min="1" max="200000"
+                               value="{{ val('max_output_tokens', link.max_output_tokens if link else none) }}"
+                               placeholder="{{ t('Endpoint default') }}">
+                    </div>
+                </div>
+
+                <h5 class="mt-4">{{ t('What people can send') }}</h5>
+                <div class="mb-3">
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="allow_text" name="allow_text" value="1" {{ checked('allow_text', link.allow_text if link else none, true) }}>
+                        <label class="form-check-label" for="allow_text">{{ t('Text') }}</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="allow_images" name="allow_images" value="1" {{ checked('allow_images', link.allow_images if link else none, false) }}>
+                        <label class="form-check-label" for="allow_images">{{ t('Images (photos, screenshots)') }}</label>
+                    </div>
+                    <div class="d-inline-flex align-items-center gap-2 ms-2">
+                        <label class="form-label mb-0 small" for="max_images_per_turn">{{ t('Images per message') }}</label>
+                        <input type="number" class="form-control form-control-sm" style="width:5rem" id="max_images_per_turn" name="max_images_per_turn"
+                               min="1" max="{{ max_images }}" value="{{ val('max_images_per_turn', link.max_images_per_turn if link else none, 3) }}">
+                    </div>
+                </div>
+
+                <h5 class="mt-4">{{ t('Replies') }}</h5>
+                <div class="mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="followups_mode" id="followups_unlimited" value="unlimited" {{ '' if limited else 'checked' }}>
+                        <label class="form-check-label" for="followups_unlimited">{{ t('Unlimited follow-up messages (up to the system cap)') }}</label>
+                    </div>
+                    <div class="form-check d-flex align-items-center gap-2">
+                        <input class="form-check-input" type="radio" name="followups_mode" id="followups_limited" value="limited" {{ 'checked' if limited else '' }}>
+                        <label class="form-check-label" for="followups_limited">{{ t('Limited: follow-up messages allowed after the first') }}</label>
+                        <input type="number" class="form-control form-control-sm" style="width:5rem" name="max_followups" id="max_followups" min="0" max="1000"
+                               value="{{ val('max_followups', link.max_followups if link else none, 0) }}">
+                    </div>
+                    <div class="form-text">{{ t('0 = one message and one reply, no follow-ups.') }}</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="daily_message_cap">{{ t('Messages per day for this link (optional)') }}</label>
+                    <input type="number" class="form-control" style="max-width:12rem" id="daily_message_cap" name="daily_message_cap" min="1"
+                           value="{{ val('daily_message_cap', link.daily_message_cap if link else none) }}" placeholder="{{ t('No limit') }}">
+                    <div class="form-text">{{ t('Caps the total messages everyone can send on this link per day (UTC), to protect the LLM budget.') }}</div>
+                </div>
+
+                <h5 class="mt-4">{{ t('Saving') }}</h5>
+                <div class="mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="save_chats" name="save_chats" value="1" {{ checked('save_chats', link.save_chats if link else none, true) }}>
+                        <label class="form-check-label" for="save_chats">{{ t('Save chats so super admins can read them later') }}</label>
+                    </div>
+                    <div class="form-text">{{ t('People can always continue their chat from the same browser. When this is off, chats are not listed and are deleted from the server after a few idle days.') }}</div>
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" id="ask_name" name="ask_name" value="1" {{ checked('ask_name', link.ask_name if link else none, false) }}>
+                        <label class="form-check-label" for="ask_name">{{ t('Ask for a name before the chat starts') }}</label>
+                    </div>
+                    <input type="text" class="form-control form-control-sm mt-1" style="max-width:24rem" name="name_label" maxlength="120"
+                           value="{{ val('name_label', link.name_label if link else none) }}" placeholder="{{ t('Label, e.g. Name and class number') }}">
+                </div>
+
+                <h5 class="mt-4">{{ t('Access') }}</h5>
+                <div class="mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="require_login" name="require_login" value="1" {{ checked('require_login', link.require_login if link else none, false) }}>
+                        <label class="form-check-label" for="require_login">{{ t('Require an OQB sign-in') }}</label>
+                    </div>
+                    <div class="row g-2 mt-1 align-items-center">
+                        <div class="col-auto">
+                            <label class="form-label mb-0 small" for="password">{{ t('Password') }}</label>
+                        </div>
+                        <div class="col-auto">
+                            <input type="password" class="form-control form-control-sm" id="password" name="password" autocomplete="new-password"
+                                   placeholder="{% if link and link.password_hash %}{{ t('Leave blank to keep the current password') }}{% else %}{{ t('Leave blank for no password') }}{% endif %}">
+                        </div>
+                        {% if link and link.password_hash %}
+                        <div class="col-auto">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="clear_password" name="clear_password" value="1">
+                                <label class="form-check-label small" for="clear_password">{{ t('Remove the password') }}</label>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="form-text">{{ t('With neither, anyone who has the link can chat. Changing or removing the password asks everyone for it again.') }}</div>
+                </div>
+
+                <h5 class="mt-4">{{ t('Availability') }}</h5>
+                <div class="row g-3 mb-3 align-items-end">
+                    <div class="col-auto">
+                        <label class="form-label" for="expires_local">{{ t('Expires (optional)') }}</label>
+                        <input type="datetime-local" class="form-control" id="expires_local">
+                        <input type="hidden" name="expires_at_utc" id="expires_at_utc"
+                               value="{{ form.get('expires_at_utc', '') if form is not none else (expires_iso or '') }}">
+                    </div>
+                    <div class="col-auto">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="1" {{ checked('enabled', link.enabled if link else none, true) }}>
+                            <label class="form-check-label" for="enabled">{{ t('Enabled') }}</label>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i>
+                    {% if link %}{{ t('Save') }}{% else %}{{ t('Create chat link') }}{% endif %}</button>
+            </form>
+        </div>
+
+        {% if link %}
+        <div class="col-lg-4">
+            <div class="card mb-3">
+                <div class="card-header">{{ t('Share') }}</div>
+                <div class="card-body text-center">
+                    <img src="{{ url_for('chat_links_admin.qr_png', link_id=link.id) }}" class="chat-link-qr border mb-2" alt="{{ t('QR code') }}">
+                    <div class="input-group input-group-sm mb-2">
+                        <input type="text" class="form-control" readonly value="{{ url }}" aria-label="{{ t('Link') }}">
+                        <button type="button" class="btn btn-outline-secondary" onclick="chatLinkCopy({{ url|tojson }})" title="{{ t('Copy link') }}"><i class="bi bi-clipboard"></i></button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url }}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> {{ t('Open') }}</a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="chatLinkQrState.id={{ link.id }};chatLinkCopyQr()"><i class="bi bi-image"></i> {{ t('Copy QR image') }}</button>
+                        <a class="btn btn-sm btn-primary" href="{{ url_for('chat_links_admin.qr_png', link_id=link.id, download=1) }}"><i class="bi bi-download"></i> PNG</a>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('chat_links_admin.qr_svg', link_id=link.id, download=1) }}"><i class="bi bi-download"></i> SVG</a>
+                    </div>
+                </div>
+            </div>
+            <div class="card mb-3">
+                <div class="card-header">{{ t('Manage') }}</div>
+                <div class="card-body d-grid gap-2">
+                    {% if link.save_chats %}
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('chat_links_admin.sessions', link_id=link.id) }}"><i class="bi bi-chat-left-text"></i> {{ t('Saved chats') }}</a>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('chat_links_admin.toggle', link_id=link.id) }}" class="d-grid">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="back" value="edit">
+                        <button type="submit" class="btn btn-sm btn-outline-{{ 'warning' if link.enabled else 'success' }}">
+                            {% if link.enabled %}{{ t('Turn off') }}{% else %}{{ t('Turn on') }}{% endif %}
+                        </button>
+                    </form>
+                    <form method="post" action="{{ url_for('chat_links_admin.regenerate_token', link_id=link.id) }}" class="d-grid"
+                          onsubmit="return confirm({{ t('Make a new link? The current link and QR code stop working at once.')|tojson }});">
+                        {{ csrf_field() }}
+                        <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> {{ t('New link (revoke the old one)') }}</button>
+                    </form>
+                    <form method="post" action="{{ url_for('chat_links_admin.delete', link_id=link.id) }}" class="d-grid" id="deleteLinkForm">
+                        {{ csrf_field() }}
+                        <input type="hidden" name="confirm" id="deleteConfirm">
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> {{ t('Delete') }}</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% include "chat_links/_admin_js.html" %}
+<script>
+    (function () {
+        const local = document.getElementById('expires_local');
+        const hidden = document.getElementById('expires_at_utc');
+        const p = (n) => String(n).padStart(2, '0');
+        const start = window.oqbParseUtc(hidden.value);
+        if (start && !isNaN(start.getTime())) {
+            local.value = start.getFullYear() + '-' + p(start.getMonth() + 1) + '-' + p(start.getDate())
+                + 'T' + p(start.getHours()) + ':' + p(start.getMinutes());
+        }
+        document.getElementById('chatLinkForm').addEventListener('submit', () => {
+            hidden.value = local.value ? new Date(local.value).toISOString() : '';
+        });
+
+        const endpoint = document.getElementById('llm_config_id');
+        const images = document.getElementById('allow_images');
+        const warning = document.getElementById('visionWarning');
+        function syncVision() {
+            const opt = endpoint.selectedOptions[0];
+            const noVision = opt && opt.value && opt.dataset.vision !== '1';
+            warning.classList.toggle('d-none', !(images.checked && noVision));
+        }
+        endpoint.addEventListener('change', syncVision);
+        images.addEventListener('change', syncVision);
+        syncVision();
+
+        const del = document.getElementById('deleteLinkForm');
+        if (del) {
+            del.addEventListener('submit', (ev) => {
+                const typed = prompt(OQB.t('Delete this chat link and all its chats? Type the title to confirm.'));
+                if (typed === null) { ev.preventDefault(); return; }
+                document.getElementById('deleteConfirm').value = typed;
+            });
+        }
+    })();
+</script>
+{% endblock %}

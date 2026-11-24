@@ -1,0 +1,24 @@
+<div class="modal fade" id="chatLinkQrModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="chatLinkQrTitle">{{ t('QR code') }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t('Close') }}"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="chatLinkQrImg" class="chat-link-qr border" alt="{{ t('QR code') }}">
+                <div class="small text-muted mt-2 text-break" id="chatLinkQrUrl"></div>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="chatLinkCopy(chatLinkQrState.url)">
+                    <i class="bi bi-clipboard"></i> {{ t('Copy link') }}
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="chatLinkCopyQr()">
+                    <i class="bi bi-image"></i> {{ t('Copy QR image') }}
+                </button>
+                <a class="btn btn-sm btn-primary" id="chatLinkQrPng" href="#"><i class="bi bi-download"></i> PNG</a>
+                <a class="btn btn-sm btn-outline-primary" id="chatLinkQrSvg" href="#"><i class="bi bi-download"></i> SVG</a>
+            </div>
+        </div>
+    </div>
+</div>

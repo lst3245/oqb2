@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{ OQB_HTML_LANG }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if state == 'expired' %}{{ t('This chat has ended.') }}{% else %}{{ t('This chat is not available.') }}{% endif %}</title>
+    {% if OQB_UI_LANG == 'zh' %}
+    <script src="{{ url_for('i18n.catalogue_js', lang='zh') }}?v={{ OQB_I18N_VERSION }}"></script>
+    {% endif %}
+    <script src="{{ url_for('static', filename='js/i18n.js') }}?v=3"></script>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script src="{{ url_for('static', filename='js/csrf.js') }}?v=1"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<main class="container py-5 text-center" style="max-width: 32rem">
+    {% if state == 'expired' %}
+    <h1 class="h4">{{ t('This chat has ended.') }}</h1>
+    <p class="text-muted">{{ t('The link has expired. Ask the person who shared it for a new one.') }}</p>
+    {% else %}
+    <h1 class="h4">{{ t('This chat is not available.') }}</h1>
+    <p class="text-muted">{{ t('The link may be wrong, turned off or replaced. Ask the person who shared it.') }}</p>
+    {% endif %}
+</main>
+</body>
+</html>

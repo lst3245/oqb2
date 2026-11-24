@@ -1,0 +1,29 @@
+---
+description: Chat Links (public pre-defined prompt chats, /chat/<token>) - standalone removable module, server-held history, public gate, images, purge
+globs: app/chat_links/**,templates/chat_links/**,static/js/chat_link.js,tests/test_chat_links_service.py
+alwaysApply: false
+---
+
+# Chat Links (bootloader — spec in `docs/modules/chat-links.md`, ADR-024)
+
+## Invariants
+- **Removable module.** Code stays in `app/chat_links/`, `templates/chat_links/`, `static/js/chat_link.js`. Its tables have no FK outside the feature. A new touchpoint elsewhere (nav, hub card, user erase, settings) must be added to the doc's **Removing this feature** list.
+- **Public routes never read OQB library data** (questions, subjects, files, user lists). They may read `llm_configs` and `current_user`.
+- **Every public request goes through `service.link_state`** (via `_api_link` / `chat_page`): disabled 404, expired 410, sign-in 401 / redirect, password 403. Super admin = preview, skips the password.
+- **The server rebuilds the history** (`build_messages(system_text(link), history_for_model(chat), ...)`). Never accept history, roles, the system prompt or a turn counter from the browser.
+- A turn counts only in `record_turn` (user + reply stored together, after a successful stream).
+- `send_message` must release the busy lock on every path (`finally` in the generator; explicit release if it fails before streaming).
+- Images: only `save_images` / `image_path` (`safe_join` + `IMAGE_NAME_RE`), only served after the gate (public) or super admin (admin). Never serve `CHAT_LINKS_PATH` statically.
+- **No CSRF exemption.** `chat.html` carries the meta token; the password form uses `csrf_field()`.
+- Never send LLM error details to the visitor; log them, return an `error_message` sentence.
+- A password change or clear bumps `password_version` (`apply_values`); unlocks are `session['chat_link_unlock'][str(link_id)] == password_version`.
+- New user-id columns → `app/user_erase.py` `NULL_REFS` + `tests/test_user_erase.py`.
+- Schema change: model + the `CHAT_LINK_MODELS` boot patch (new columns need an `INFORMATION_SCHEMA`-guarded `ALTER`) + core/03 + schema history.
+
+## Gotchas
+- `chat.html` is standalone: head order = catalogue (zh) → `js/i18n.js` → CSRF meta → `js/csrf.js` → `chat_link.js`. Bump `?v=` when changing the JS.
+- Every visitor-facing string through `t()` / `OQB.t()` with a key in `zh_Hant.json` (append as text; the file is CRLF with duplicate keys). Error codes map in `messages.py`, one literal per code.
+- The SSE generator runs in `app.app_context()`; re-load ORM objects there (`db.session.get`), do not use the request's instances.
+- Rate limit / busy lock are in-process (one server process today).
+- `purge_unsaved` runs at most hourly from `chat_page` and the admin list; tests pass `force=True`.
+- Run `python -m unittest tests.test_chat_links_service tests.test_i18n tests.test_csrf_templates`.

@@ -71,6 +71,7 @@ def create_app():
     from app.agent_mcp import agent_mcp_bp
     from app.review import review_bp
     from app.support_requests import support_requests_bp
+    from app.chat_links import chat_links_admin_bp, chat_links_public_bp
     from app import csrf, web_security
 
     web_security.init_app(app)
@@ -93,6 +94,8 @@ def create_app():
     app.register_blueprint(agent_mcp_bp)
     app.register_blueprint(review_bp)
     app.register_blueprint(support_requests_bp)
+    app.register_blueprint(chat_links_admin_bp)
+    app.register_blueprint(chat_links_public_bp)
 
     # UI language / taxonomy display mode (cookies) and the `t()` /
     # `tax_name()` helpers for every template (docs/modules/i18n.md).
@@ -677,6 +680,15 @@ def create_app():
         # checkfirst is a no-op once they exist.
         from app.models import AGENT_REVIEW_REQUEST_MODELS
         for _model in AGENT_REVIEW_REQUEST_MODELS:
+            try:
+                _model.__table__.create(db.engine, checkfirst=True)
+            except Exception:
+                app.logger.exception('table %s was not created', _model.__tablename__)
+
+        # Chat links (docs/modules/chat-links.md, standalone): new tables
+        # only, parents first. checkfirst is a no-op once they exist.
+        from app.models import CHAT_LINK_MODELS
+        for _model in CHAT_LINK_MODELS:
             try:
                 _model.__table__.create(db.engine, checkfirst=True)
             except Exception:

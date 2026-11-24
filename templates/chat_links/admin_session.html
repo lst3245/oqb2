@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t('Saved chats - Question Bank') }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .cl-msg { max-width: 52rem; }
+    .cl-msg-user { background: var(--bs-primary-bg-subtle); white-space: pre-wrap; }
+    .cl-msg-assistant { background: var(--bs-light); }
+    .cl-msg img.cl-thumb { max-height: 240px; max-width: 100%; cursor: zoom-in; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 px-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="mb-0"><i class="bi bi-chat-left-text"></i> {{ link.title }}</h2>
+        <a href="{{ url_for('chat_links_admin.sessions', link_id=link.id) }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> {{ t('Saved chats') }}
+        </a>
+    </div>
+    <p class="text-muted small mb-1">
+        {{ t('Started') }}: <span class="js-local-time" data-utc="{{ created }}">{{ created }}</span>
+        · {{ t('Name') }}: {{ chat.display_name or '—' }}
+        · {{ t('OQB user') }}: {{ username or '—' }}
+        · {{ t('Messages sent') }}: {{ chat.user_turns }}
+    </p>
+    <hr>
+    {% for m in messages %}
+    <div class="cl-msg mb-3 {{ 'ms-auto' if m.role == 'user' else '' }}">
+        <div class="small text-muted mb-1">
+            {% if m.role == 'user' %}{{ t('User') }}{% else %}{{ t('Assistant') }}{% if m.model %} · {{ m.model }}{% endif %}{% endif %}
+            · <span class="js-local-time" data-utc="{{ m.at }}">{{ m.at }}</span>
+        </div>
+        <div class="p-3 rounded border cl-msg-{{ m.role }}">
+            {% if m.role == 'assistant' %}<div class="md-body">{{ m.html|safe }}</div>{% else %}{{ m.content }}{% endif %}
+            {% if m.images %}
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                {% for src in m.images %}<a href="{{ src }}" target="_blank" rel="noopener"><img class="cl-thumb border rounded" src="{{ src }}" alt=""></a>{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    <p class="text-muted">{{ t('No messages yet.') }}</p>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.js-local-time').forEach(el => {
+        el.textContent = window.oqbFormatLocalTime(el.dataset.utc);
+    });
+    document.querySelectorAll('.md-body').forEach(el => window.oqbTypesetMath(el));
+</script>
+{% endblock %}

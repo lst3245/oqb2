@@ -42,6 +42,8 @@ erDiagram
   support_requests ||--o{ support_request_messages : thread
   support_request_messages ||--o{ support_request_attachments : files
   support_requests ||--o{ support_request_reads : read_by
+  chat_links ||--o{ chat_link_sessions : chats
+  chat_link_sessions ||--o{ chat_link_messages : turns
 ```
 
 ## Tables
@@ -87,6 +89,16 @@ Created by one boot patch (`AGENT_REVIEW_REQUEST_MODELS`, `checkfirst`, parents 
 | `SupportRequestMessage` | `support_request_messages` | One thread entry | FK `request_id` CASCADE; `author_kind` `user` / `agent` / `system`; `author_user_id`; `agent_name`; `kind` `message` / `approval_request` / `approval` / `rejection` / `status_change`; `body` MEDIUMTEXT; `meta` JSON; `created_at` idx |
 | `SupportRequestAttachment` | `support_request_attachments` | A file on a message | FK `message_id` CASCADE; `request_id` idx; `original_name`, `stored_name` (file under `STORAGE_PATH/Requests/<request_id>/`), `mime`, `size` |
 | `SupportRequestRead` | `support_request_reads` | Last message a user has seen | PK `(user_id, request_id)`; FK `request_id` CASCADE; `last_read_message_id` |
+
+### Chat Links tables
+
+Created by one boot patch (`CHAT_LINK_MODELS`, `checkfirst`, parents first), `ENGINE=InnoDB`, utf8mb4_unicode_ci. Foreign keys exist **only between these three**, so the standalone feature can be dropped without touching other tables ([ADR-024](../decisions/ADR-024-public-chat-links.md)). Spec: [../modules/chat-links.md](../modules/chat-links.md).
+
+| Model | Table | Purpose | Constraints and notes |
+|---|---|---|---|
+| `ChatLink` | `chat_links` | One pre-defined prompt chat | `token` VARCHAR(32) unique (the `/chat/<token>` address), `title` ≤ 200, `description`, `system_prompt` MEDIUMTEXT, `welcome_message`, `allow_text`, `allow_images`, `max_images_per_turn`, `max_followups` (NULL = unlimited up to `CHAT_LINKS_MAX_TURNS_PER_SESSION`), `save_chats`, `ask_name`, `name_label`, `llm_config_id` (no FK), `max_output_tokens`, `daily_message_cap`, `require_login`, `password_hash`, `password_version`, `expires_at` (naive UTC), `enabled`, `created_by` (users.id, no FK; NULL after erase), `created_at`, `updated_at` |
+| `ChatLinkSession` | `chat_link_sessions` | One visitor's chat | FK `link_id` CASCADE; `public_id` VARCHAR(40) unique (the visitor's capability); `user_id` (no FK; NULL after erase); `display_name`, `ip`, `user_agent`; `user_turns`; `created_at`, `last_message_at`, `purged_at` (messages deleted, row kept for the turn count) |
+| `ChatLinkMessage` | `chat_link_messages` | One turn | FK `session_id` CASCADE; `role` `user` / `assistant`; `content` MEDIUMTEXT; `images` JSON list of stored file names (under `CHAT_LINKS_PATH/<link_id>/<public_id>/`); `model`; `created_at` |
 
 ### SMS sign-in tables
 

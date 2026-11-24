@@ -26,7 +26,7 @@ from sqlalchemy import delete, func, inspect, or_, select, update
 
 from app import auth_audit, db, storage
 from app.models import (
-    ExternalIdentity, FileSection, FileShare, GeneratedFile, PromptOverride, PromptVariant,
+    ChatLink, ChatLinkSession, ExternalIdentity, FileSection, FileShare, GeneratedFile, PromptOverride, PromptVariant,
     Question, ReviewBatch, ReviewItem, SavedFilter, SavedGenerationProfile, SavedQuestionSet,
     SmsSnapshot, SmsSubjectMap, SmsTrustIssuer, SmsTrustKey, SubjectPromptNote, SubjectRestorePoint,
     SupportRequest, SupportRequestMessage, SupportRequestRead, SystemSetting,
@@ -54,6 +54,9 @@ NULL_REFS = (
     (SupportRequest.__table__, 'reporter_id'),
     (SupportRequest.__table__, 'closed_by'),
     (SupportRequestMessage.__table__, 'author_user_id'),
+    # Chat links: the link and the chats stay; only the person's id goes.
+    (ChatLink.__table__, 'created_by'),
+    (ChatLinkSession.__table__, 'user_id'),
 )
 # MyISAM on the live server (not transactional): written last, right before
 # the user row, so a failure earlier in the erase leaves them untouched.

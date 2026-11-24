@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t('Chat Links - Question Bank') }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .chat-link-url { max-width: 22rem; }
+    .chat-link-qr { width: 220px; height: 220px; image-rendering: pixelated; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 px-4">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="mb-0"><i class="bi bi-chat-square-text"></i> {{ t('Chat Links') }}</h2>
+        <a href="{{ url_for('chat_links_admin.new') }}" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg"></i> {{ t('New chat link') }}
+        </a>
+    </div>
+    <p class="text-muted mt-1">{{ t('Pre-defined prompt chats. Each one has its own link and QR code that you can share; people who open it chat with the chosen LLM under your system prompt.') }}</p>
+    <hr>
+
+    <table class="table table-sm table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>{{ t('Title') }}</th>
+                <th>{{ t('Status') }}</th>
+                <th>{{ t('Access') }}</th>
+                <th>{{ t('LLM endpoint') }}</th>
+                <th>{{ t('Expires') }}</th>
+                <th>{{ t('Chats') }}</th>
+                <th>{{ t('Last used') }}</th>
+                <th>{{ t('Link') }}</th>
+                <th>{{ t('Actions') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            {% set link = row.link %}
+            <tr>
+                <td><a href="{{ url_for('chat_links_admin.edit', link_id=link.id) }}">{{ link.title }}</a></td>
+                <td>
+                    {% if row.status == 'enabled' %}<span class="badge bg-success">{{ t('On') }}</span>
+                    {% elif row.status == 'expired' %}<span class="badge bg-warning text-dark">{{ t('Expired') }}</span>
+                    {% else %}<span class="badge bg-secondary">{{ t('Off') }}</span>{% endif %}
+                </td>
+                <td class="small">
+                    {% if link.require_login %}<span class="badge bg-info text-dark">{{ t('Sign-in') }}</span>{% endif %}
+                    {% if link.password_hash %}<span class="badge bg-info text-dark">{{ t('Password') }}</span>{% endif %}
+                    {% if not link.require_login and not link.password_hash %}<span class="badge bg-light text-dark border">{{ t('Public') }}</span>{% endif %}
+                </td>
+                <td class="small">{% if row.endpoint %}{{ row.endpoint }}{% else %}<span class="text-danger">{{ t('None (chat unavailable)') }}</span>{% endif %}</td>
+                <td class="small">{% if row.expires %}<span class="js-local-time" data-utc="{{ row.expires }}">{{ row.expires }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                <td>
+                    {% if link.save_chats %}
+                    <a href="{{ url_for('chat_links_admin.sessions', link_id=link.id) }}">{{ row.sessions }}</a>
+                    {% else %}
+                    <span class="text-muted" title="{{ t('Save chats is off') }}">{{ t('Not saved') }}</span>
+                    {% endif %}
+                </td>
+                <td class="small">{% if row.last_used %}<span class="js-local-time" data-utc="{{ row.last_used }}">{{ row.last_used }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                <td class="chat-link-url">
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control" readonly value="{{ row.url }}" aria-label="{{ t('Link') }}">
+                        <button type="button" class="btn btn-outline-secondary" onclick="chatLinkCopy({{ row.url|tojson }})" title="{{ t('Copy link') }}"><i class="bi bi-clipboard"></i></button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="chatLinkShowQr({{ link.id }}, {{ row.url|tojson }}, {{ link.title|tojson }})" title="{{ t('QR code') }}"><i class="bi bi-qr-code"></i></button>
+                    </div>
+                </td>
+                <td class="text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('chat_links_admin.edit', link_id=link.id) }}">{{ t('Edit') }}</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ row.url }}" target="_blank" rel="noopener">{{ t('Open') }}</a>
+                    <form method="post" action="{{ url_for('chat_links_admin.toggle', link_id=link.id) }}" class="d-inline">
+                        {{ csrf_field() }}
+                        <button type="submit" class="btn btn-sm btn-outline-{{ 'warning' if link.enabled else 'success' }}">
+                            {% if link.enabled %}{{ t('Turn off') }}{% else %}{{ t('Turn on') }}{% endif %}
+                        </button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" class="text-muted">{{ t('No chat links yet. Create one to get a shareable link and QR code.') }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% include "chat_links/_qr_modal.html" %}
+{% endblock %}
+
+{% block extra_js %}
+{% include "chat_links/_admin_js.html" %}
+<script>
+    document.querySelectorAll('.js-local-time').forEach(el => {
+        el.textContent = window.oqbFormatLocalTime(el.dataset.utc);
+    });
+</script>
+{% endblock %}

@@ -225,6 +225,19 @@
                 </div>
             </div>
         </div>
+        {% if config.get('CHAT_LINKS_ENABLED', True) %}
+        <div class="col-md-3">
+            <div class="card h-100 border-danger">
+                <div class="card-body">
+                    <h5 class="card-title"><i class="bi bi-qr-code"></i> {{ t('Chat Links') }}</h5>
+                    <p class="card-text">{{ t('Publish pre-defined prompt chats with their own link and QR code, e.g. a writing coach for students.') }}</p>
+                    <a href="{{ url_for('chat_links_admin.index') }}" class="btn btn-danger btn-sm">
+                        <i class="bi bi-arrow-right"></i> {{ t('Chat Links') }}
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
     {% endif %}
 </div>

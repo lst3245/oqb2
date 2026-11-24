@@ -1309,3 +1309,90 @@ AGENT_REVIEW_REQUEST_MODELS = (
     AgentActionLog, ReviewBatch, ReviewItem, SupportRequest, SupportRequestQuestion,
     SupportRequestMessage, SupportRequestAttachment, SupportRequestRead,
 )
+
+
+# ---------------------------------------------------------------------------
+# Chat links (standalone; docs/modules/chat-links.md). Pre-defined prompt
+# chats shared by URL. Not tied to the question library. Foreign keys only
+# between these three tables: llm_config_id / created_by / user_id are plain
+# ints (llm_configs may be MyISAM; user erase nulls the user columns).
+# ---------------------------------------------------------------------------
+
+class ChatLink(db.Model):
+    """One pre-defined chat: system prompt, allowed inputs, limits, access,
+    endpoint. Served at ``/chat/<token>``."""
+    __tablename__ = 'chat_links'
+
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(32), nullable=False, unique=True)
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    system_prompt = db.Column(_LONG_TEXT, nullable=False)
+    welcome_message = db.Column(db.Text, nullable=True)
+    allow_text = db.Column(db.Boolean, nullable=False, default=True)
+    allow_images = db.Column(db.Boolean, nullable=False, default=False)
+    max_images_per_turn = db.Column(db.Integer, nullable=False, default=3)
+    # NULL = unlimited (up to CHAT_LINKS_MAX_TURNS_PER_SESSION); 0 = one
+    # message and one reply.
+    max_followups = db.Column(db.Integer, nullable=True)
+    save_chats = db.Column(db.Boolean, nullable=False, default=True)
+    ask_name = db.Column(db.Boolean, nullable=False, default=False)
+    name_label = db.Column(db.String(120), nullable=True)
+    llm_config_id = db.Column(db.Integer, nullable=True)
+    max_output_tokens = db.Column(db.Integer, nullable=True)
+    daily_message_cap = db.Column(db.Integer, nullable=True)
+    require_login = db.Column(db.Boolean, nullable=False, default=False)
+    password_hash = db.Column(db.String(255), nullable=True)
+    # Bumped on every password change so earlier unlocks stop working.
+    password_version = db.Column(db.Integer, nullable=False, default=0)
+    expires_at = db.Column(db.DateTime, nullable=True)  # naive UTC
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow,
+                           onupdate=datetime.utcnow)
+
+    __table_args__ = _APP_TABLE
+
+
+class ChatLinkSession(db.Model):
+    """One conversation on a chat link. ``public_id`` is the browser's
+    capability for resuming it."""
+    __tablename__ = 'chat_link_sessions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    link_id = db.Column(db.Integer, db.ForeignKey('chat_links.id', ondelete='CASCADE'),
+                        nullable=False, index=True)
+    public_id = db.Column(db.String(40), nullable=False, unique=True)
+    user_id = db.Column(db.Integer, nullable=True, index=True)
+    display_name = db.Column(db.String(120), nullable=True)
+    ip = db.Column(db.String(64), nullable=True)
+    user_agent = db.Column(db.String(255), nullable=True)
+    user_turns = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_message_at = db.Column(db.DateTime, nullable=True, index=True)
+    # Set when an unsaved session's messages and images were purged.
+    purged_at = db.Column(db.DateTime, nullable=True)
+
+    __table_args__ = _APP_TABLE
+
+
+class ChatLinkMessage(db.Model):
+    """One turn. ``images`` is a JSON list of stored file names under the
+    session's folder (``STORAGE_PATH/ChatLinks/<link_id>/<public_id>/``)."""
+    __tablename__ = 'chat_link_messages'
+
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey('chat_link_sessions.id', ondelete='CASCADE'),
+                           nullable=False, index=True)
+    role = db.Column(db.String(10), nullable=False)  # user | assistant
+    content = db.Column(_LONG_TEXT, nullable=False)
+    images = db.Column(db.Text, nullable=True)
+    model = db.Column(db.String(200), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = _APP_TABLE
+
+
+# Creation order for the boot patch (parents first).
+CHAT_LINK_MODELS = (ChatLink, ChatLinkSession, ChatLinkMessage)

@@ -5,7 +5,7 @@
 ## Layout
 
 - `templates/base.html` — navbar, Bootstrap 5.3 + Bootstrap Icons 1.11 + HTMX 1.9.10 + SortableJS + KaTeX from CDN, global CSS, shared JS helpers, and Jinja-emitted globals. Pages `{% extends "base.html" %}` and fill `{% block content %}`, `{% block extra_css %}`, `{% block extra_js %}`.
-- `templates/viewer.html` and `templates/markup.html` **do not extend `base.html`** (fullscreen tools). The viewer carries minimal copies of `oqbTypesetMath` / `oqbRenderMarkdownInto`; if you add a shared helper the viewer needs, duplicate it there deliberately.
+- `templates/viewer.html` and `templates/markup.html` **do not extend `base.html`** (fullscreen tools). The viewer carries minimal copies of `oqbTypesetMath` / `oqbRenderMarkdownInto`; if you add a shared helper the viewer needs, duplicate it there deliberately. `templates/chat_links/chat.html` / `unavailable.html` are standalone public pages too (visitors may have no OQB account): they load the i18n catalogue, `js/i18n.js`, the CSRF meta and `js/csrf.js` themselves, and `static/js/chat_link.js` carries its own Markdown renderer and sanitiser ([../modules/chat-links.md](../modules/chat-links.md)).
 - Navigation source of truth: the navbar in `base.html` (`url_for` targets listed in `STATUS.md` frontend table). Add a nav entry when you add a page. Admin pages are reachable from two places and both must be updated: the Admin dropdown in `base.html` **and** a hub card in `templates/admin_index.html` (sections: Content Management, Operations, and the super-admin row).
 
 ## Jinja-emitted globals (from `base.html`)
@@ -160,6 +160,7 @@ The same panel pattern (Configure → Review with a dry run → Run with log) is
 | `oqb_adminQuestionsState` (JSON `{subject, filtersBySubject, pageSize, sort}`) | Question Management (`admin_questions/_js_state.html`); replaced `oqb_adminQuestionsFilters`, which is deleted on load. The selection is never stored. |
 | dashboard selection / scratch sets / set-builder state | `dashboard.html` (see [../modules/dashboard.md](../modules/dashboard.md)) |
 | Markup canvas autosave | IndexedDB, not localStorage ([../modules/markup.md](../modules/markup.md)) |
+| `oqb_chat_links` (JSON `{<token>: {session_id, created_at, updated_at, display_name, messages[≤ 60]}}`) | Public chat-link page (`static/js/chat_link.js`); a convenience copy for **Continue** / **Start new**, never sent back as history ([../modules/chat-links.md](../modules/chat-links.md)) |
 
 When you add a key, prefix it `oqb_` and list it here.
 
