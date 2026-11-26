@@ -50,6 +50,25 @@ def _require_generate_permission():
         abort(403)
 
 
+def narrow_question_ids(current, requested):
+    """Ids from ``requested`` that already belong to ``current``.
+
+    Order follows ``requested``. Duplicates, blanks, and anything not already
+    on the paper are dropped, so a client can remove questions from the
+    generation session without adding new ones.
+    """
+    allowed = {str(qid) for qid in (current or [])}
+    seen = set()
+    kept = []
+    for qid in requested or []:
+        key = str(qid).strip()
+        if not key or key not in allowed or key in seen:
+            continue
+        seen.add(key)
+        kept.append(key)
+    return kept
+
+
 def _bounded_int(value, default, minimum, maximum, allow_none=False):
     """Parse and clamp an integer form value."""
     if value is None or str(value).strip() == '':
@@ -671,6 +690,24 @@ def get_viewer_asset(question_id, asset_type):
             )
 
     return jsonify(result)
+
+@generator_bp.route('/api/selection', methods=['POST'])
+@login_required
+def update_selection():
+    """Remember a shorter question list after a removal on the Generate page.
+
+    Only ids already stored in ``session['generator_question_ids']`` are kept,
+    in the posted order. An empty list clears the paper (the next GET of
+    ``/generate/`` redirects to the dashboard).
+    """
+    _require_generate_permission()
+    kept = narrow_question_ids(
+        session.get('generator_question_ids') or [],
+        request.form.getlist('question_ids'),
+    )
+    session['generator_question_ids'] = kept
+    return jsonify({'success': True, 'count': len(kept), 'question_ids': kept})
+
 
 @generator_bp.route('/api/sort-groups', methods=['POST'])
 @login_required

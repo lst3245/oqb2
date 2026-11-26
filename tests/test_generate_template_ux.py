@@ -103,6 +103,38 @@ class GenerationOptionsTemplateTests(unittest.TestCase):
         self.assertIn('value="selected"', self.template)
         self.assertIn('value="whole"', self.template)
 
+    def test_remove_question_asks_before_dropping_the_row(self):
+        self.assertIn('class="btn btn-sm btn-outline-danger gen-remove-btn"', self.template)
+        self.assertIn('onclick="removeSelectedQuestion(this)"', self.template)
+        self.assertIn('id="removeQuestionModal"', self.template)
+        self.assertIn('onclick="confirmRemoveSelectedQuestion()"', self.template)
+        self.assertIn(
+            "Remove {qid} from this paper? The question stays in the question bank.",
+            self.template,
+        )
+        self.assertIn('generator.update_selection', self.template)
+        confirm = self.template.index('function confirmRemoveSelectedQuestion()')
+        drop = self.template.index('item.remove();', confirm)
+        self.assertLess(confirm, drop)
+        self.assertLess(self.template.index('removeQuestionModal', confirm), drop)
+
+
+class NarrowQuestionIdsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from app.generator import narrow_question_ids
+        cls.narrow = staticmethod(narrow_question_ids)
+
+    def test_keeps_posted_order_and_drops_unknown_ids(self):
+        self.assertEqual(self.narrow(['1', '2', '3'], ['3', '9', '1', '1']), ['3', '1'])
+
+    def test_matches_ints_and_strips_blanks(self):
+        self.assertEqual(self.narrow([1, 2], [' 2 ', '', '2']), ['2'])
+
+    def test_empty_request_clears_the_list(self):
+        self.assertEqual(self.narrow(['4', '5'], []), [])
+        self.assertEqual(self.narrow(None, ['1']), [])
+
 
 if __name__ == '__main__':
     unittest.main()

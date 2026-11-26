@@ -168,6 +168,58 @@
     .qzoom-page .question-image { display: block; height: auto; max-height: none; }
     .qzoom-piece + .qzoom-piece { margin-top: .35rem; }
     .qzoom-page .md-preview { font-size: calc(1.1rem * var(--qzoom-k, 1)); }
+
+    /* Selection count and Clear are one chip: the label, then a × when
+       something is selected. The × is the header Clear action. */
+    .selection-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        max-width: 100%;
+        padding: 0.35rem 0.7rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1.2;
+        vertical-align: middle;
+    }
+    .selection-chip.has-selection {
+        padding-right: 0.28rem;
+    }
+    .selection-chip-label {
+        min-width: 0;
+    }
+    .selection-chip-clear {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 1.35rem;
+        height: 1.35rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.28);
+        color: inherit;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .selection-chip-clear .bi {
+        font-size: 0.95rem;
+        line-height: 1;
+    }
+    .selection-chip-clear:hover,
+    .selection-chip-clear:focus-visible {
+        background: rgba(0, 0, 0, 0.22);
+        color: #fff;
+    }
+    .selection-chip-clear:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 1px;
+    }
+    .selection-chip-clear[hidden] {
+        display: none !important;
+    }
 </style>
 {% if no_access %}
 <div class="container mt-5">
@@ -585,16 +637,20 @@
         <!-- Question List -->
         <div class="col-md-9">
             <div class="card">
-                <div class="card-header sticky-question-header d-flex justify-content-between align-items-center flex-wrap">
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="card-header sticky-question-header">
+                    <div class="qheader">
+                    <div class="qheader-title">
                         <h5 class="mb-0"><i class="bi bi-list-ul"></i> <span class="d-none d-sm-inline">{{ t('Questions') }}</span></h5>
-                        <span id="mainSelectionCounter" class="badge bg-secondary">{{ t('0 selected') }}</span>
+                        <span id="mainSelectionCounter" class="selection-chip badge bg-secondary">
+                            <span class="selection-chip-label">{{ t('0 selected') }}</span>
+                            <button type="button" class="selection-chip-clear" onclick="clearSelection()"
+                                    title="{{ t('Clear all selections') }}"
+                                    aria-label="{{ t('Clear') }}" hidden>
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </span>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <button type="button" class="btn btn-sm btn-outline-danger" 
-                                onclick="clearSelection()" title="{{ t('Clear all selections') }}">
-                            <i class="bi bi-x-circle"></i> <span class="btn-text">{{ t('Clear') }}</span>
-                        </button>
+                    <div class="qheader-actions">
                         {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
                         <button type="button" class="btn btn-sm btn-warning" id="batchEditBtn" style="display:none"
                                 onclick="showBatchEditModal()" title="{{ t('Batch edit selected questions') }}">
@@ -610,12 +666,12 @@
                             <i class="bi bi-intersect"></i> <span class="btn-text">{{ t('Sets') }}</span>
                         </button>
                         <button type="button" class="btn btn-sm btn-success" id="generateBtn" style="display:none"
-                                onclick="generateDocument()">
+                                onclick="generateDocument()" title="{{ t('Generate') }}">
                             <i class="bi bi-file-earmark-word"></i> <span class="btn-text">{{ t('Generate') }}</span>
                         </button>
                         {% endif %}
                         <button type="button" class="btn btn-sm btn-info" id="viewModeBtn" 
-                                onclick="openViewerMode()">
+                                onclick="openViewerMode()" title="{{ t('Present') }}">
                             <i class="bi bi-easel"></i> <span class="btn-text">{{ t('Present') }}</span>
                         </button>
                         {% if requests_can_report() %}
@@ -627,7 +683,8 @@
                         <!-- View Settings Dropdown -->
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" 
-                                    id="viewSettingsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                    id="viewSettingsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                                    title="{{ t('View') }}">
                                 <i class="bi bi-eye"></i> <span class="btn-text">{{ t('View') }}</span>
                             </button>
                             <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 220px; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overflow-x: hidden;">
@@ -694,6 +751,7 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
                     </div>
                 </div>
                 <div class="card-body">
@@ -1989,14 +2047,9 @@ function updateVisibleCountDisplay() {
         // Cards on this page (post server-filter) — paginated subset of the selection.
         const onPage = countLeafCardsOnPage();
         const text = OQB.t('{selection} (page shows {onPage})', {selection: selectionCountText(), onPage: onPage});
-        const counter = document.getElementById('selectionCounter');
-        if (counter) {
-            counter.textContent = text;
-        }
-        const mainCounter = document.getElementById('mainSelectionCounter');
-        if (mainCounter) {
-            mainCounter.textContent = text;
-        }
+        const count = selectedQuestions.size;
+        paintSelectionCounter(document.getElementById('selectionCounter'), text, count);
+        paintSelectionCounter(document.getElementById('mainSelectionCounter'), text, count);
     }
 }
 
@@ -2873,24 +2926,27 @@ function selectionCountText() {
         : OQB.t('{n} questions · {p} parts selected', {n: n, p: parts});
 }
 
+// Write the selection label without wiping the × inside the chip.
+// The × is hidden while nothing is selected.
+function paintSelectionCounter(el, text, count) {
+    if (!el) return;
+    const label = el.querySelector('.selection-chip-label');
+    if (label) label.textContent = text;
+    else el.textContent = text;
+    const has = count > 0;
+    el.classList.toggle('bg-success', has);
+    el.classList.toggle('bg-secondary', !has);
+    el.classList.toggle('has-selection', has);
+    const clearBtn = el.querySelector('.selection-chip-clear');
+    if (clearBtn) clearBtn.hidden = !has;
+}
+
 // Update selection counter
 function updateSelectionCounter() {
     const count = selectedQuestions.size;
     const text = selectionCountText();
-    
-    // Update counter in question list
-    const counter = document.getElementById('selectionCounter');
-    if (counter) {
-        counter.textContent = text;
-        counter.className = count > 0 ? 'badge bg-success' : 'badge bg-secondary';
-    }
-    
-    // Update main counter in header
-    const mainCounter = document.getElementById('mainSelectionCounter');
-    if (mainCounter) {
-        mainCounter.textContent = text;
-        mainCounter.className = count > 0 ? 'badge bg-success' : 'badge bg-secondary';
-    }
+    paintSelectionCounter(document.getElementById('selectionCounter'), text, count);
+    paintSelectionCounter(document.getElementById('mainSelectionCounter'), text, count);
 }
 
 // Select/deselect all (across all pages or just current page)

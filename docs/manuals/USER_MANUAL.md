@@ -195,7 +195,7 @@ Individual questions can also be selected/deselected with their checkbox.
 Your selection is **independent** of the sidebar filter. Searching, paging, sorting, applying a saved search profile — none of these touch your selection. Only these actions change the selection:
 
 - Ticking / unticking individual checkboxes, or Select Page / Select All / Deselect All
-- The header **Clear** button
+- The **×** on the selection count in the header
 - Set Operations modal Apply (Replace / Append)
 - Applying a Question Set
 - **Changing the subject** (selections are subject-tied, so this auto-clears)
@@ -210,12 +210,12 @@ Open the **View** dropdown in the question-list header and toggle **Show Selecte
 
 ### What To Do With Selected Questions
 
-Once you have a selection, the action buttons become active:
+Once you have a selection, the action buttons become active. On a narrower window the names hide and the icons stay; hover a button to see its name. On a phone the icons sit on their own row under the selection count.
 
 - **Set** — open the Set Operations modal to save the selection as a named **Question Set**, or combine it with other saved sets via Union (∪), Intersection (∩), or Difference (\\). See [Question Sets](#10-question-sets).
 - **Generate** — go to the document generation page
 - **Viewer** — open presentation/review mode
-- **Clear** — deselect all
+- The **×** on the selection count — deselect all. It only appears once something is selected.
 
 The selection count is shown in the header. When some ticked items are parts of split questions, it shows both numbers, e.g. **5 questions · 20 parts selected** (a question split into (a), (b), (c) counts once; each number of a shared-data range like Q16-17 counts as its own question).
 
@@ -297,6 +297,8 @@ When a Share shortcut opens Markup with `?ios-share=paste`, the same Import shee
 4. Click **Generate Document**
 5. The document is created in the background — a progress indicator appears
 6. When complete, a download link appears. You can also find the file in **My Files**
+
+The **Selected Questions** panel on the right is what this paper will include. Drag a row to change the order (that switches the sort to manual order). The eye button opens a quick preview. The × button asks you to confirm, then takes that question off this paper. The question stays in the question bank, and it stays ticked on the dashboard, so choosing **Generate** again from the dashboard includes it. Refreshing the Generate page keeps the removal. If you remove every question, **Generate** is disabled until you go back and select some.
 
 ### Generation Options
 
