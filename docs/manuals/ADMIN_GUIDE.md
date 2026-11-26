@@ -135,6 +135,16 @@ python run.py
 # Listens on http://0.0.0.0:5000. Reloader on, interactive debugger off.
 ```
 
+### Windows boot start
+
+On the school host, double-click **OQB Server** on the desktop, or run `oqb.bat` in the repo. That window shows whether the server is up, the login-page health check, the database port, and the log. From the same window you can view or follow the log, and start, stop, or restart the server. Stop and restart take the site offline; both ask before they do it.
+
+Windows also starts the server about 15 seconds after boot, including when the computer is sitting at the sign-in screen. The boot task is named **OQB2 Server**. It has no window of its own. The log is `STORAGE_PATH\System\logs\oqb-server.log`.
+
+Menu **8** installs or repairs that task. Word and PDF are more reliable before anyone signs in if you let Task Scheduler store the Windows account password. Windows keeps the password; it is not written into the OQB folder. If PDF export fails while nobody is signed in, run menu 8 again and store the password.
+
+Do not also run `dev-server.bat` while the boot task is already serving port 5000.
+
 ### Production (gunicorn + nginx)
 ```bash
 gunicorn -w 4 -b 127.0.0.1:5000 "app:create_app()"
@@ -899,7 +909,9 @@ location / {
 |---|---|---|
 | Images not displaying | `SOURCE_PATH` wrong or drive not mounted | Verify `.env`, ensure drive is accessible |
 | Ingestion skips all files | Wrong folder structure or filename convention | Check the naming rules in Section 8 |
-| Generation stays "pending" | Background thread crashed at startup (likely DB error) | Check terminal for errors; restart app |
+| Generation stays "pending" | Background thread crashed at startup (likely DB error) | Open `oqb.bat`, view the log, then restart from that window |
+| Site down after a reboot | Boot task missing, or the server exited | Open `oqb.bat`. Check health and the log. Menu 8 installs the boot task |
+| PDF / Word fails only when nobody is signed in | The boot process has no interactive desktop | `oqb.bat` menu 8, and store the Windows password in the task |
 | Can't access admin panel | User has no admin permissions | Super admin must assign `admin` role |
 | "stale generating" on startup | Server restarted mid-generation | Auto-reset to `failed` — safe to regenerate |
 | Sync deletes too much | Files on a network drive that was temporarily disconnected | Only run sync when `SOURCE_PATH` is fully accessible |

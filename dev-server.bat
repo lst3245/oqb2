@@ -9,7 +9,8 @@ if exist "venv\Scripts\activate.bat" (
 echo ========================================
 echo OQB2 Dev Server (auto-restart on exit)
 echo ========================================
-echo Run this outside Cursor so the server survives IDE crashes.
+echo Boot start, status, logs, health, and start/stop are oqb.bat.
+echo Do not run this file while the boot task is already serving port 5000.
 echo Press Ctrl+C twice quickly to stop the restart loop.
 echo.
 

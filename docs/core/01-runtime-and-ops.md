@@ -12,7 +12,7 @@
 | Dependencies | `requirements.txt` installed into system Python. `pytest` is **not** installed; tests use `unittest`. |
 | Database | One MariaDB database (`DB_NAME` from `.env`) — **live production data**. There is no test database. |
 | Data roots | `SOURCE_PATH=D:\oqb_data\Source` (question assets), `STORAGE_PATH=D:\oqb_data\Storage` (Shared / System / User). Both from `.env`. |
-| Dev server | `python run.py` from `D:\oqb2` → Flask server on `0.0.0.0:5000`. **Reloader on, interactive debugger off** (`debug=True, use_debugger=False` in `run.py`). It is normally **already running** in a user terminal (`dev-server.bat` restart loop) and serving LAN users. Do not pass `use_debugger=True`: `/console` is a code-execution shell, and this process is reachable from the internet through the reverse proxy. |
+| Dev server | `python run.py` from `D:\oqb2` → Flask server on `0.0.0.0:5000`. **Reloader on, interactive debugger off** (`debug=True, use_debugger=False` in `run.py`). Windows starts it at boot with the scheduled task **OQB2 Server**, including before anyone signs in. A `dev-server.bat` window may still be the listener until the next boot. Do not pass `use_debugger=True`: `/console` is a code-execution shell, and this process is reachable from the internet through the reverse proxy. |
 | External binaries | Microsoft Word (COM, required for DOC merge / PDF / DOC thumbnails), pandoc (MD → docx), Tesseract (optional OCR). |
 
 ## Live vs disposable
@@ -31,7 +31,7 @@
 ```powershell
 cd D:\oqb2
 
-# Dev server (usually already running - check the terminal first; do not start a second one on :5000)
+# Dev server (the boot task normally already has it; do not start a second one on :5000)
 python run.py
 
 # Tests (unittest; fast; no network)
@@ -85,7 +85,31 @@ All steps swallow exceptions so the app boots on a broken DB; you will see fallb
 | `debug_env.py` | leftover | **Do not run** — prints `.env` values and contains a hardcoded password. Pending deletion (see STATUS). |
 | `migrate_versions.py`, `migrate_starring.py`, `migrate_md_format.py` | historical one-offs | No — superseded by boot patches |
 | `import_dse_p2.py`, `tag_topics.py` | historical one-off data scripts with hardcoded `Q:\Temp` paths | No |
-| `dev-server.bat`, `quickstart.bat` | human helpers | Not from an agent session |
+| `oqb.bat`, `scripts/oqb-server.ps1` | operator console and boot supervisor | Not from an agent session. `Status` / `Health` / `Logs` are read-only. Start, stop, restart, install, and remove change the live site or boot. |
+| `dev-server.bat`, `quickstart.bat` | human helpers | Not from an agent session. Do not run `dev-server.bat` while the boot task is already serving port 5000. |
+
+## Boot start and the operator console
+
+The scheduled task **OQB2 Server** starts the site about 15 seconds after Windows boots, whether or not anyone is signed in. The task runs `scripts/oqb-server.ps1 -Command Serve` as the Windows account that installed it, with no window (a window cannot exist at the sign-in screen). The supervisor waits until MariaDB accepts TCP connections (up to two minutes; this host's `mysql` service is Automatic), then runs `python -u run.py` — reloader on, interactive debugger off, same as a terminal. If that process exits, the supervisor starts it again after a few seconds. If port 5000 is already taken, the supervisor logs that and exits. It does not start a second server.
+
+`oqb.bat` (desktop shortcut **OQB Server**) opens the operator console:
+
+| Choice | What it does |
+|---|---|
+| Status | Boot task, listener pid, what started it, uptime, login-page health, database port, log path |
+| Check health | `GET http://127.0.0.1:5000/login` plus a TCP check of `DB_HOST` port 3306. No sign-in. |
+| View / follow log | `STORAGE_PATH\System\logs\oqb-server.log` (rotated at 10 MB, three older files). Not a cache. |
+| Start | Starts the boot task, or a this-sign-in-only process if the task is missing. Refuses when port 5000 is taken. |
+| Stop | Stops the site until the next reboot or a manual start. Asks first. The boot task stays installed. |
+| Restart | Stop then start. Asks first. Short outage for LAN users. |
+| Install or repair | Registers the boot task. Can store the Windows password in Task Scheduler so Word has a fuller profile. The password is not written into the repo. |
+| Remove | Deletes the boot task so the next boot does not start the server. |
+
+Read-only check, safe while users are on the site: `powershell -NoProfile -ExecutionPolicy Bypass -File D:\oqb2\scripts\oqb-server.ps1 -Command Status`
+
+Word and PDF run inside this process. Before anyone is signed in, the process has no interactive desktop, and Microsoft Word sometimes fails there. If a signed-out PDF export fails, open the console, choose **Install or repair**, and store the Windows password. Do not put that password in a file.
+
+Agents do not start, stop, restart, install, or remove the task unless the user asked to operate the server. That includes `oqb.bat`, `Stop-ScheduledTask`, and `Start-ScheduledTask`.
 
 ## Deployment shape
 
@@ -103,6 +127,6 @@ Sessions and CSRF (from the SMS sign-in branch, [ADR-018](../decisions/ADR-018-s
 
 ## Scenario to keep in mind
 
-The dev server in the user's terminal is the production instance for a school department on the LAN (request logs show other machines' IPs). An agent that "restarts the server to pick up changes" or runs `init_db.py` "to make sure tables exist" would be acting on live data with real users connected. Flask's debug reloader already picks up Python changes; templates reload on request. There is nothing to restart.
+The dev server is the production instance for a school department on the LAN (request logs show other machines' IPs), started at boot by the task **OQB2 Server**. An agent that "restarts the server to pick up changes" or runs `init_db.py` "to make sure tables exist" would be acting on live data with real users connected. Flask's debug reloader already picks up Python changes; templates reload on request. There is nothing to restart.
 
-The reloader has a sharp edge: `run.py` calls `create_app()` at import, and if the reloaded child fails to import (e.g. a model that uses `MEDIUMTEXT` saved one edit before `from sqlalchemy.dialects.mysql import MEDIUMTEXT` was added — this happened on 2026-10-06), Werkzeug **exits instead of waiting for the next save**. The server is then down for every LAN user until the user restarts it by hand. So: add imports first, then the code that uses them; write new modules completely before anything imports them; and after editing an imported module, check `python -m py_compile <file>` and the terminal tail.
+The reloader has a sharp edge: `run.py` calls `create_app()` at import, and if the reloaded child fails to import (e.g. a model that uses `MEDIUMTEXT` saved one edit before `from sqlalchemy.dialects.mysql import MEDIUMTEXT` was added — this happened on 2026-10-06), Werkzeug **exits instead of waiting for the next save**. The boot supervisor (or `dev-server.bat`, if that window is the parent) starts `run.py` again after a few seconds, and a still-broken import fails again. Fix the file; do not kill or restart the server yourself. Add imports first, then the code that uses them; write new modules completely before anything imports them; and after editing an imported module, check `python -m py_compile <file>` and `scripts/oqb-server.ps1 -Command Status` (or the terminal tail, when the server is still the `dev-server.bat` window).

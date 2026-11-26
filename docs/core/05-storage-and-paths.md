@@ -10,7 +10,8 @@
   Shared\                        SHARED_PATH  - per-subject shared files, role-gated
     <SUBJECT_ID>\                admin role = read/write, user role = read-only, viewer = hidden
     _archive\                    migrated legacy Source_PDF (super-admin only)
-  System\                        SYSTEM_PATH  - caches and staging (safe to clear when idle)
+  System\                        SYSTEM_PATH  - caches and staging (safe to clear when idle, except logs\)
+    logs\                        boot-server log and pid (NOT a cache; oqb.bat / task "OQB2 Server")
     doc_thumbnails\              DOC_THUMBNAIL_PATH default: <asset_id>.png
     .pdf_import\<token>\         PDF Batch Import staging (purged after 6 h)
     .toolbox\<token>\            PDF Tool sessions (purged after TOOLBOX_SESSION_RETENTION_HOURS, default 48)
@@ -62,7 +63,7 @@ Storage must be on the same drive as `SOURCE_PATH`; the browser's drive gate enf
 - `User/<name>/generated/` is managed by My Files (`generated_files` rows). The File Browser treats it as read-only and refuses to move files into or out of it so rows never orphan.
 - Renaming a user moves `User/<old>` → `User/<new>` (Admin → Users). Usernames are validated to be safe folder names ([02-auth-and-permissions.md](02-auth-and-permissions.md)).
 - Extra browser roots for super admins are stored as a JSON list in `system_settings.FILE_BROWSER_EXTRA_ROOTS` (not a REGISTRY scalar) and appear only in admin scope.
-- New app-written artefacts belong under `System/` (caches, staging) or the owning user's home — never in the repo, never in `SOURCE_PATH` unless they are question assets created through the asset routes. Request attachments are the one exception: `Requests/` is its own permanent root, written only by `support_requests_service.save_attachments` and served only by `/requests/attachment/<id>` after the thread's visibility check. It is not in the File Browser and must not be cleared with `System/`. `ChatLinks/` is the same kind of root for the Chat Links feature: written only by `chat_links.service.save_images`, served only through the chat-link image routes after the link's gate (or to super admins), removed per chat by the unsaved purge and per link by its delete.
+- New app-written artefacts belong under `System/` (caches, staging) or the owning user's home — never in the repo, never in `SOURCE_PATH` unless they are question assets created through the asset routes. `System/logs/` is the boot-server log (`oqb-server.log`), not a cache: do not delete it to clean up. Request attachments are the one exception: `Requests/` is its own permanent root, written only by `support_requests_service.save_attachments` and served only by `/requests/attachment/<id>` after the thread's visibility check. It is not in the File Browser and must not be cleared with `System/`. `ChatLinks/` is the same kind of root for the Chat Links feature: written only by `chat_links.service.save_images`, served only through the chat-link image routes after the link's gate (or to super admins), removed per chat by the unsaved purge and per link by its delete.
 - Uploads: every path component passes through `secure_filename`; folder uploads preserve structure via `paths[]` but stay inside the target root.
 
 ## Migration
