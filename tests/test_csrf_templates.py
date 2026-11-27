@@ -10,8 +10,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / 'templates'
 CSRF_JS = "filename='js/csrf.js'"
 # Standalone pages that never post with cookies: the SSO landing page posts
-# the token by fetch to an exempt endpoint, the failed page has no form.
-NO_CSRF_PAGES = {'sso/landing.html', 'sso/failed.html'}
+# the token by fetch to an exempt endpoint, the failed page has no form, and
+# source_pdf_open.html only redirects a new tab to the inline PDF URL#page=N.
+NO_CSRF_PAGES = {'sso/landing.html', 'sso/failed.html', 'source_pdf_open.html'}
 FORM_OPEN = re.compile(r'<form\b[^>]*>', re.I)
 POST = re.compile(r'\bmethod\s*=\s*["\']?post\b', re.I)
 

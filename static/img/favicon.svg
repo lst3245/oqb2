@@ -1,7 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="OQB">
-  <rect width="32" height="32" rx="7" fill="#0d6efd"/>
-  <circle cx="15.4" cy="14.8" r="9.1" fill="none" stroke="#ffffff" stroke-width="4.2"/>
-  <path d="M21.4 21.5 26 26.1" fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round"/>
-  <path d="M10.8 18.4c2.4-.8 4-.4 5.2 1.2 1.2-1.6 2.8-2 5.2-1.2" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M11.4 21c2-.5 3.5-.1 4.6 1.2 1.1-1.3 2.6-1.7 4.6-1.2" fill="none" stroke="#ffffff" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OQB">
+  <defs>
+    <mask id="oqb-fav-cut">
+      <rect width="512" height="512" fill="#ffffff"/>
+      <polygon points="234,264 336,264 424,398 322,398" fill="#000000"/>
+    </mask>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="#ffffff" stroke="#d5e0ee" stroke-width="16"/>
+  <circle cx="248" cy="238" r="126" fill="none" stroke="#0f1f3d" stroke-width="56" mask="url(#oqb-fav-cut)"/>
+  <polygon points="256,280 318,280 404,412 342,412" fill="#0d6efd"/>
 </svg>

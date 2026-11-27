@@ -169,40 +169,55 @@
     .qzoom-piece + .qzoom-piece { margin-top: .35rem; }
     .qzoom-page .md-preview { font-size: calc(1.1rem * var(--qzoom-k, 1)); }
 
-    /* Selection count and Clear are one chip: the label, then a × when
-       something is selected. The × is the header Clear action. */
+    /* Selection count and Clear are one soft pill chip: muted when empty,
+       soft emerald with a subtle × when something is selected. */
     .selection-chip {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
+        gap: 0.3rem;
         max-width: 100%;
-        padding: 0.35rem 0.7rem;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        line-height: 1.2;
+        height: 26px;
+        padding: 0 0.65rem;
+        border: 1px solid #d9e0e7;
+        border-radius: 999px;
+        background: #eef1f5;
+        color: #5c6670;
+        font-size: 0.78rem;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
         vertical-align: middle;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     .selection-chip.has-selection {
-        padding-right: 0.28rem;
+        padding-right: 0.22rem;
+        border-color: #b5dec4;
+        background: #e6f4ea;
+        color: #146c43;
+        font-weight: 600;
     }
     .selection-chip-label {
         min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
     .selection-chip-clear {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex: 0 0 auto;
-        width: 1.35rem;
-        height: 1.35rem;
+        width: 1.2rem;
+        height: 1.2rem;
         margin: 0;
         padding: 0;
         border: 0;
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.28);
-        color: inherit;
+        background: rgba(20, 108, 67, 0.1);
+        color: #146c43;
         line-height: 1;
         cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
     }
     .selection-chip-clear .bi {
         font-size: 0.95rem;
@@ -210,11 +225,11 @@
     }
     .selection-chip-clear:hover,
     .selection-chip-clear:focus-visible {
-        background: rgba(0, 0, 0, 0.22);
-        color: #fff;
+        background: rgba(220, 53, 69, 0.16);
+        color: #b02a37;
     }
     .selection-chip-clear:focus-visible {
-        outline: 2px solid #fff;
+        outline: 2px solid #dc3545;
         outline-offset: 1px;
     }
     .selection-chip-clear[hidden] {
@@ -641,51 +656,56 @@
                     <div class="qheader">
                     <div class="qheader-title">
                         <h5 class="mb-0"><i class="bi bi-list-ul"></i> <span class="d-none d-sm-inline">{{ t('Questions') }}</span></h5>
-                        <span id="mainSelectionCounter" class="selection-chip badge bg-secondary">
+                        <span id="mainSelectionCounter" class="selection-chip">
                             <span class="selection-chip-label">{{ t('0 selected') }}</span>
                             <button type="button" class="selection-chip-clear" onclick="clearSelection()"
                                     title="{{ t('Clear all selections') }}"
                                     aria-label="{{ t('Clear') }}" hidden>
-                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                <i class="bi bi-x" aria-hidden="true"></i>
                             </button>
                         </span>
                     </div>
                     <div class="qheader-actions">
-                        {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
-                        <button type="button" class="btn btn-sm btn-warning" id="batchEditBtn" style="display:none"
-                                onclick="showBatchEditModal()" title="{{ t('Batch edit selected questions') }}">
-                            <i class="bi bi-pencil-square"></i> <span class="btn-text">{{ t('Batch Edit') }}</span>
-                        </button>
-                        <a href="{{ url_for('admin.questions_page') }}?from=dashboard" class="btn btn-sm btn-outline-secondary" title="{{ t('Manage questions (add, delete, edit assets)') }}">
-                            <i class="bi bi-journal-text"></i> <span class="btn-text">{{ t('Manage') }}</span>
-                        </a>
-                        {% endif %}
                         {% if current_user.can_generate() %}
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="setOpsBtn"
-                                onclick="openSetOpsModal()" title="{{ t('Set operations: combine selection with saved sets via union, intersection, difference') }}">
-                            <i class="bi bi-intersect"></i> <span class="btn-text">{{ t('Sets') }}</span>
-                        </button>
                         <button type="button" class="btn btn-sm btn-success" id="generateBtn" style="display:none"
                                 onclick="generateDocument()" title="{{ t('Generate') }}">
-                            <i class="bi bi-file-earmark-word"></i> <span class="btn-text">{{ t('Generate') }}</span>
+                            <i class="bi bi-file-earmark-word"></i><span class="btn-text">{{ t('Generate') }}</span>
                         </button>
                         {% endif %}
-                        <button type="button" class="btn btn-sm btn-info" id="viewModeBtn" 
+                        <button type="button" class="btn btn-sm qbtn-present" id="viewModeBtn"
                                 onclick="openViewerMode()" title="{{ t('Present') }}">
-                            <i class="bi bi-easel"></i> <span class="btn-text">{{ t('Present') }}</span>
+                            <i class="bi bi-easel"></i><span class="btn-text">{{ t('Present') }}</span>
                         </button>
+                        {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
+                        <button type="button" class="btn btn-sm qbtn-batch" id="batchEditBtn" style="display:none"
+                                onclick="showBatchEditModal()" title="{{ t('Batch edit selected questions') }}">
+                            <i class="bi bi-pencil-square"></i><span class="btn-text">{{ t('Batch Edit') }}</span>
+                        </button>
+                        {% endif %}
+                        <span class="qheader-sep" aria-hidden="true"></span>
+                        {% if current_user.can_generate() %}
+                        <button type="button" class="btn btn-sm qbtn-tool qbtn-secondary" id="setOpsBtn"
+                                onclick="openSetOpsModal()" title="{{ t('Set operations: combine selection with saved sets via union, intersection, difference') }}">
+                            <i class="bi bi-intersect"></i><span class="btn-text">{{ t('Sets') }}</span>
+                        </button>
+                        {% endif %}
+                        {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
+                        <a href="{{ url_for('admin.questions_page') }}?from=dashboard" class="btn btn-sm qbtn-tool qbtn-secondary" title="{{ t('Manage questions (add, delete, edit assets)') }}">
+                            <i class="bi bi-journal-text"></i><span class="btn-text">{{ t('Manage') }}</span>
+                        </a>
+                        {% endif %}
                         {% if requests_can_report() %}
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="reportIssueBtn"
+                        <button type="button" class="btn btn-sm qbtn-tool qbtn-secondary" id="reportIssueBtn"
                                 onclick="oqbReportIssue(selectedQuestions)" title="{{ t('Report a problem with the selected questions (none selected: a general problem)') }}">
-                            <i class="bi bi-flag"></i> <span class="btn-text">{{ t('Report') }}</span>
+                            <i class="bi bi-flag"></i><span class="btn-text">{{ t('Report') }}</span>
                         </button>
                         {% endif %}
                         <!-- View Settings Dropdown -->
                         <div class="dropdown">
-                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" 
+                            <button class="btn btn-sm qbtn-tool dropdown-toggle" type="button"
                                     id="viewSettingsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
                                     title="{{ t('View') }}">
-                                <i class="bi bi-eye"></i> <span class="btn-text">{{ t('View') }}</span>
+                                <i class="bi bi-eye"></i><span class="btn-text">{{ t('View') }}</span>
                             </button>
                             <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 220px; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overflow-x: hidden;">
                                 <!-- Show Selected Only -->
@@ -2934,9 +2954,12 @@ function paintSelectionCounter(el, text, count) {
     if (label) label.textContent = text;
     else el.textContent = text;
     const has = count > 0;
-    el.classList.toggle('bg-success', has);
-    el.classList.toggle('bg-secondary', !has);
-    el.classList.toggle('has-selection', has);
+    if (el.classList.contains('selection-chip')) {
+        el.classList.toggle('has-selection', has);
+    } else {
+        el.classList.toggle('bg-success', has);
+        el.classList.toggle('bg-secondary', !has);
+    }
     const clearBtn = el.querySelector('.selection-chip-clear');
     if (clearBtn) clearBtn.hidden = !has;
 }

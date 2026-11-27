@@ -130,6 +130,7 @@ Conventions:
 | Details / Options / Advanced / Settings | 詳情 / 選項 / 進階 / 設定 |
 | Preview / View / Show / Hide | 預覽 / 檢視 / 顯示 / 隱藏 |
 | Enlarge / Zoom / Fit | 放大 / 縮放 / 符合大小 |
+| Source PDF | 原卷 PDF |
 | Image / Text / Page | 圖片 / 文字 / 頁 |
 | Something went wrong / Request failed | 發生錯誤 / 請求失敗 |
 | Network error | 網絡錯誤 |

@@ -1,7 +1,7 @@
 """
 Dashboard routes for question browsing and filtering
 """
-from flask import Blueprint, render_template, request, jsonify, session, current_app, send_file, abort, url_for, Response
+from flask import Blueprint, render_template, request, jsonify, session, current_app, send_file, abort, url_for, Response, g
 from flask_login import login_required, current_user
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import selectinload
@@ -12,11 +12,12 @@ from app.utils import (natural_sort, apply_multi_sort, get_user_accessible_subje
                        parse_version_priority, VERSIONS, DEFAULT_VERSION_PRIORITY)
 from app.hierarchy import (
     ancestors as hier_ancestors, breadcrumb_parts, eager_load_tree,
-    children as hier_children, group_for_dashboard, is_stem,
-    paginate_by_root, root as hier_root, stem_id_query, leaf_clause,
+    children as hier_children, descendants as hier_descendants,
+    group_for_dashboard, is_stem,
+    paginate_by_root, root as hier_root, question_root, stem_id_query, leaf_clause,
     is_block, part_position_label, whole_marks, question_unit_id,
 )
-from app import md_render
+from app import md_render, source_pdf
 from app.question_scope import dashboard_qid_pattern
 from app.i18n import display_name, t as _t
 from app.tax_numbers import numbered_name, subject_numbers
@@ -264,6 +265,100 @@ def _ranked_assets(assets, asset_type, version_rank, file_format=None):
     return out
 
 
+def _effective_source_section(owner, fallback_q=None):
+    """Best section hint for resolving a gathered paper without extra queries."""
+    sec = owner.section
+    if not sec and fallback_q is not None:
+        sec = fallback_q.section
+    if not sec:
+        for ch in hier_children(owner):
+            if ch.section:
+                return ch.section
+    return sec
+
+
+def _card_source_pdf_url(owner, q, preview_version):
+    """Dashboard URL for the gathered source PDF if one exists on disk, else None.
+    Uses a request-local cache so a page of questions from the same paper does
+    one existence check."""
+    lang = source_pdf.preferred_lang(preview_version)
+    section = _effective_source_section(owner, q)
+    cache = getattr(g, '_source_pdf_cache', None)
+    if cache is None:
+        cache = {}
+        g._source_pdf_cache = cache
+    key = (owner.subject, owner.source, owner.year, owner.paper, section, lang)
+    if key not in cache:
+        cache[key] = source_pdf.resolve_source_pdf(
+            owner.subject, owner.source, owner.year, owner.paper,
+            section=section, version=lang,
+        )
+    match = cache[key]
+    if match is None:
+        return None
+    return url_for('dashboard.open_source_pdf', question_id=owner.id, version=match.lang)
+
+
+def _resolve_question_source_pdf(question, version):
+    """Resolve ``(owner, SourcePdfMatch | None)`` for a question route."""
+    owner = question_root(question)
+    section = _effective_source_section(owner, question)
+    match = source_pdf.resolve_source_pdf(
+        owner.subject, owner.source, owner.year, owner.paper,
+        section=section, version=version,
+    )
+    return owner, match
+
+
+def _official_scan_paths(owner, lang):
+    """Ordered absolute paths to official scan images (ENO/CHO) for matching
+    the question's start page in the gathered PDF."""
+    official_ver = source_pdf.official_version_for_lang(lang)
+    nodes = [owner] + hier_descendants(owner)
+    root_node = hier_root(owner)
+    if getattr(root_node, 'id', None) != owner.id:
+        nodes.append(root_node)
+    node_ids = [n.id for n in nodes if getattr(n, 'id', None) is not None]
+    if not node_ids:
+        return []
+
+    rows = (
+        QuestionAsset.query
+        .filter(
+            QuestionAsset.question_id.in_(node_ids),
+            QuestionAsset.asset_type.in_(('QUE', 'WHOLE')),
+            QuestionAsset.file_format == 'IMG',
+            QuestionAsset.version == official_ver,
+        )
+        .order_by(QuestionAsset.part_number.asc(), QuestionAsset.id.asc())
+        .all()
+    )
+    first_by_key = {}
+    for asset in rows:
+        first_by_key.setdefault((asset.question_id, asset.asset_type), asset)
+
+    paths = []
+    seen = set()
+
+    def _add(qid_int, atype):
+        asset = first_by_key.get((qid_int, atype))
+        if asset is None:
+            return
+        full = _source_file(asset.file_path)
+        if full and full not in seen:
+            seen.add(full)
+            paths.append(full)
+
+    # Root QUE first, then root WHOLE (unsplit original starts on the same
+    # page and helps when the stem QUE is thin or absent), then children in
+    # reading order.
+    _add(owner.id, 'QUE')
+    _add(owner.id, 'WHOLE')
+    for node in nodes[1:]:
+        _add(node.id, 'QUE')
+    return paths
+
+
 def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf'):
     """Card payload for the dashboard list (leaf or stem header).
     ``assets_by_question`` comes from ``_prefetch_card_assets``."""
@@ -317,6 +412,9 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf'):
             whole_asset_ids = [a.id for a in whole_assets if a.version == best]
 
     r = hier_root(q)
+    pdf_owner = question_root(q)
+    pdf_pref_ver = preview_version or next(iter(version_rank), None)
+    source_pdf_url = _card_source_pdf_url(pdf_owner, q, pdf_pref_ver)
     card = {
         'id': q.id,
         'qid': q.qid,
@@ -364,6 +462,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf'):
         'has_sol': has_sol,
         'has_whole': bool(whole_asset_ids),
         'whole_asset_ids': whole_asset_ids,
+        'source_pdf_url': source_pdf_url,
         'answer': q.answer,
         'comment': q.comment,
         'has_answer_text': bool(q.answer),
@@ -1029,6 +1128,49 @@ def get_asset_preview(asset_id):
         return _t('File not found'), 404
     
     return send_file(full_path)
+
+
+@dashboard_bp.route('/source-pdf/<int:question_id>')
+@login_required
+def open_source_pdf(question_id):
+    """Locate the question's start page in its gathered source PDF (cached by
+    size/mtime) and open the inline file URL at ``#page=N``."""
+    question = eager_load_tree(
+        Question.query.filter(Question.id == question_id)
+    ).first_or_404()
+    authz.require_subject(question.subject, 'viewer')
+    version = request.args.get('version', '')
+    owner, match = _resolve_question_source_pdf(question, version)
+    if match is None:
+        abort(404)
+    image_paths = _official_scan_paths(owner, match.lang)
+    page = source_pdf.resolve_question_page(owner.id, match, image_paths)
+    file_url = url_for('dashboard.source_pdf_file', question_id=owner.id, version=match.lang)
+    target_url = f'{file_url}#page={page}' if page else file_url
+    return render_template('source_pdf_open.html', target_url=target_url)
+
+
+@dashboard_bp.route('/source-pdf/<int:question_id>/file')
+@login_required
+def source_pdf_file(question_id):
+    """Stream the resolved gathered source PDF inline for the browser viewer."""
+    question = eager_load_tree(
+        Question.query.filter(Question.id == question_id)
+    ).first_or_404()
+    authz.require_subject(question.subject, 'viewer')
+    version = request.args.get('version', '')
+    _, match = _resolve_question_source_pdf(question, version)
+    if match is None:
+        abort(404)
+    resp = send_file(
+        match.abs_path,
+        mimetype='application/pdf',
+        as_attachment=False,
+        download_name=os.path.basename(match.abs_path),
+        conditional=True,
+    )
+    resp.headers['Cache-Control'] = 'private, no-cache'
+    return resp
 
 @dashboard_bp.route('/api/question/<int:question_id>/assets/<asset_type>')
 @login_required

@@ -4662,5 +4662,7 @@
   "Chat link messages per chat (hard cap)": "每個對話的訊息上限（硬性上限）",
   "Most messages a person can send in one chat, even when the link allows unlimited replies. Default 50.": "一個對話中最多可傳送的訊息數，即使連結設定為不限回覆亦然。預設 50。",
   "Keep unsaved chats for (days)": "未儲存對話保留日數",
-  "For links with \"Save chats\" off, the server still keeps each chat so its reply limit holds and it can be resumed. Its messages and images are deleted after this many days without activity. Default 7.": "未開啟「儲存對話」的連結，伺服器仍會保留每個對話，以維持回覆上限及讓使用者繼續對話。閒置達此日數後，其訊息及圖片會被刪除。預設 7。"
+  "For links with \"Save chats\" off, the server still keeps each chat so its reply limit holds and it can be resumed. Its messages and images are deleted after this many days without activity. Default 7.": "未開啟「儲存對話」的連結，伺服器仍會保留每個對話，以維持回覆上限及讓使用者繼續對話。閒置達此日數後，其訊息及圖片會被刪除。預設 7。",
+  "Open the source PDF": "開啟原卷 PDF",
+  "Opening the paper…": "正在開啟試卷…"
 }

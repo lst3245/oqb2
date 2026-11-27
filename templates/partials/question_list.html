@@ -153,9 +153,16 @@
 
     {# Actions for one question or part, one wrapping row. Heads show labels
        (hidden on phones, .qact-label); part rails pass labels=false and rely
-       on the tooltip. #}
-    {% macro action_buttons(question, labels=true) %}
+       on the tooltip. Standalone heads also pass show_source_pdf=true. #}
+    {% macro action_buttons(question, labels=true, show_source_pdf=false) %}
         <div class="qsheet-actions" role="group" aria-label="{{ t('Actions for {qid}', qid=question.qid) }}">
+            {% if show_source_pdf and question.source_pdf_url %}
+            <a href="{{ question.source_pdf_url }}" target="_blank" rel="noopener"
+               class="btn btn-sm btn-outline-secondary"
+               title="{{ t('Open the source PDF') }}"
+               aria-label="{{ t('Open the source PDF') }}"
+               onclick="event.stopPropagation();"><i class="bi bi-file-earmark-pdf"></i></a>
+            {% endif %}
             {% if question.has_ans %}
             <button type="button" class="btn btn-sm btn-outline-primary" title="{{ t('View Answer') }}"
                     onclick="previewAsset({{ question.id }}, 'ANS')"><i class="bi bi-eye"></i>{% if labels %}<span class="qact-label"> {{ t('Answer') }}</span>{% endif %}</button>
@@ -224,7 +231,7 @@
             <span class="badge bg-warning-subtle text-dark border" title="{{ t('Viewing or generating this part alone also includes its earlier parts as background') }}">{{ t('uses earlier parts') }}</span>
             {% endif %}
             <small class="text-muted">{{ source_line(question) }}</small>
-            {{ action_buttons(question) }}
+            {{ action_buttons(question, true, true) }}
         </div>
         <div class="qsheet-row">
             <div class="qsheet-paper">
@@ -367,6 +374,13 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" title="{{ t('Enlarge the whole question (background and every part)') }}"
                         aria-label="{{ t('Enlarge {caption}', caption=stem.qid) }}" data-zoom-scope="sheet" data-zoom-caption="{{ stem.qid }}"
                         onclick="event.stopPropagation(); oqbZoomQuestion(this);"><i class="bi bi-arrows-fullscreen"></i></button>
+                {% if stem.source_pdf_url %}
+                <a href="{{ stem.source_pdf_url }}" target="_blank" rel="noopener"
+                   class="btn btn-sm btn-outline-secondary"
+                   title="{{ t('Open the source PDF') }}"
+                   aria-label="{{ t('Open the source PDF') }}"
+                   onclick="event.stopPropagation();"><i class="bi bi-file-earmark-pdf"></i></a>
+                {% endif %}
                 {% if stem.has_whole %}
                 <button type="button" class="btn btn-sm btn-outline-secondary btn-whole-toggle" title="{{ t('Show the archived whole question image instead of the parts') }}"
                         aria-pressed="false"

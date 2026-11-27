@@ -13,6 +13,7 @@
   System\                        SYSTEM_PATH  - caches and staging (safe to clear when idle, except logs\)
     logs\                        boot-server log and pid (NOT a cache; oqb.bat / task "OQB2 Server")
     doc_thumbnails\              DOC_THUMBNAIL_PATH default: <asset_id>.png
+    source_pdf_pages\            cached 1-based PDF start pages for dashboard source-PDF links (safe to clear)
     .pdf_import\<token>\         PDF Batch Import staging (purged after 6 h)
     .toolbox\<token>\            PDF Tool sessions (purged after TOOLBOX_SESSION_RETENTION_HOURS, default 48)
     .smart_import\ .smart_import_uploads\ ImportBackups\<ts>\   Smart Import plans, uploads, backups

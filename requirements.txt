@@ -47,3 +47,5 @@ pytesseract>=0.3.10
 PyJWT>=2.8,<3
 # Chat links: QR code of each link's URL (PNG via Pillow, SVG built in).
 qrcode>=7.4
+# Dashboard source PDF page matching (matches question scans to gathered PDF pages).
+opencv-python-headless>=4.9

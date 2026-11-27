@@ -1,13 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OQB">
   <defs>
-    <linearGradient id="oqb-bg" x1="72" y1="56" x2="440" y2="456" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2f8cff"/>
-      <stop offset="100%" stop-color="#0a58ca"/>
-    </linearGradient>
+    <mask id="oqb-ring-cut">
+      <rect width="512" height="512" fill="#ffffff"/>
+      <polygon points="236,266 334,266 420,396 322,396" fill="#000000"/>
+    </mask>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#oqb-bg)"/>
-  <circle cx="246" cy="238" r="146" fill="none" stroke="#ffffff" stroke-width="68"/>
-  <path d="M344 346 420 422" fill="none" stroke="#ffffff" stroke-width="68" stroke-linecap="round"/>
-  <path d="M176 300c38-14 66-7 88 22 22-29 50-36 88-22" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M186 342c32-9 56-2 78 22 22-24 46-31 78-22" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="4" y="4" width="504" height="504" rx="112" fill="#ffffff" stroke="#dbe4f0" stroke-width="8"/>
+  <circle cx="248" cy="240" r="122" fill="none" stroke="#0f1f3d" stroke-width="50" mask="url(#oqb-ring-cut)"/>
+  <polygon points="256,282 314,282 398,408 340,408" fill="#0d6efd"/>
 </svg>

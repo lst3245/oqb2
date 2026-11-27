@@ -9,7 +9,7 @@
             <div class="card shadow">
                 <div class="card-body">
                     <div class="text-center mb-4">
-                        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="OQB" width="72" height="72" class="mb-2">
+                        <img src="{{ url_for('static', filename='img/logo.svg') }}?v=2" alt="OQB" width="72" height="72" class="mb-2">
                         <h3 class="card-title mb-0">{{ t('Question Bank Login') }}</h3>
                     </div>
                     {% if sso_link_pending %}
