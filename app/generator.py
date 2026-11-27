@@ -69,6 +69,28 @@ def narrow_question_ids(current, requested):
     return kept
 
 
+def filter_allowed_question_ids(question_ids, questions, is_allowed):
+    """Keep ids from ``question_ids`` that exist in ``questions`` and satisfy
+    ``is_allowed(question)``, preserving the posted order.
+
+    ``Question.query.filter(Question.id.in_(...)).all()`` returns rows in
+    primary-key order, so building the list by iterating the query result
+    silently breaks Manual Sort (``sort_mode='selection'``) for non-super-admins.
+    """
+    by_id = {str(q.id): q for q in questions}
+    seen = set()
+    kept = []
+    for raw_id in question_ids or []:
+        key = str(raw_id).strip()
+        if not key or key in seen:
+            continue
+        q = by_id.get(key)
+        if q is not None and is_allowed(q):
+            seen.add(key)
+            kept.append(key)
+    return kept
+
+
 def _bounded_int(value, default, minimum, maximum, allow_none=False):
     """Parse and clamp an integer form value."""
     if value is None or str(value).strip() == '':
@@ -861,9 +883,14 @@ def create_document():
         return jsonify({'error': _t('No questions selected')}), 400
 
     # Generation needs `user` level on every question's subject.
+    # Preserve the posted order (Manual Sort relies on it; SQL IN(...) returns PK order).
     if not authz.is_super_admin():
         qs = Question.query.filter(Question.id.in_(question_ids)).all()
-        question_ids = [str(q.id) for q in qs if authz.has_level(current_user, q.subject, 'user')]
+        question_ids = filter_allowed_question_ids(
+            question_ids,
+            qs,
+            lambda q: authz.has_level(current_user, q.subject, 'user'),
+        )
         if not question_ids:
             return jsonify({'error': _t('No questions available for generation with your permissions')}), 403
 

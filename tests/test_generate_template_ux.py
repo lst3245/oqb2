@@ -158,5 +158,41 @@ class NarrowQuestionIdsTests(unittest.TestCase):
         self.assertEqual(self.narrow(None, ['1']), [])
 
 
+class FilterAllowedQuestionIdsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from app.generator import filter_allowed_question_ids
+        cls.filter_ids = staticmethod(filter_allowed_question_ids)
+
+    def test_preserves_manual_order_when_query_returns_pk_order(self):
+        from types import SimpleNamespace
+        # Simulates MariaDB returning WHERE id IN (...) in ascending PK order
+        # while the user manually rearranged the paper.
+        db_rows = [
+            SimpleNamespace(id=7637, subject='ECON'),
+            SimpleNamespace(id=7698, subject='ECON'),
+            SimpleNamespace(id=8520, subject='ECON'),
+            SimpleNamespace(id=13924, subject='ECON'),
+        ]
+        posted = ['13924', '7698', '8520', '7637']
+        kept = self.filter_ids(posted, db_rows, lambda q: q.subject == 'ECON')
+        self.assertEqual(kept, ['13924', '7698', '8520', '7637'])
+
+    def test_drops_disallowed_and_unknown_ids_preserving_order_and_deduping(self):
+        from types import SimpleNamespace
+        db_rows = [
+            SimpleNamespace(id=10, subject='ECON'),
+            SimpleNamespace(id=20, subject='ICT'),
+            SimpleNamespace(id=30, subject='ECON'),
+        ]
+        posted = ['30', '20', '999', ' 10 ', '', '30']
+        kept = self.filter_ids(posted, db_rows, lambda q: q.subject == 'ECON')
+        self.assertEqual(kept, ['30', '10'])
+
+    def test_empty_inputs(self):
+        self.assertEqual(self.filter_ids([], [], lambda q: True), [])
+        self.assertEqual(self.filter_ids(None, [], lambda q: True), [])
+
+
 if __name__ == '__main__':
     unittest.main()

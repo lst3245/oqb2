@@ -35,3 +35,4 @@ alwaysApply: false
 - `WORD_COM_TIMEOUT` is defined but **not enforced** anywhere; only `WORD_COM_LOCK_TIMEOUT` (lock wait) is live. Do not describe a watchdog that does not exist; implement it if needed.
 - Word COM code lives only in `app/word_com.py`; never import `win32com` elsewhere.
 - Generation options JSON must stay backward compatible (`preferred_language` legacy key still read).
+- Preserve posted `question_ids` order when permission-filtering in `create_document()` (`filter_allowed_question_ids`): `Question.id.in_(...)` returns primary-key order and otherwise breaks Manual Sort (`sort_mode='selection'`) for non-super-admins.

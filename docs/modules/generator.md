@@ -275,6 +275,7 @@ Storage root (`STORAGE_PATH`) drives `storage.user_generated_dir`. Runtime-tunab
 17. **`viewer_asset` accepts `WHOLE` only for the Present `Whole` chip.** `viewer()` sets `whole_root_id` per slide when the root has an IMG WHOLE; `syncWholeView` swaps `#stemPanel` + `#queContainer` for `#wholePanel`. Slides, the drawer and the docx never see WHOLE.
 18. **Read answer settings only through `_normalize_answer_config`.** Saved presets and `generation_options` still carry legacy `answer_mode` / `compact_mc_answers`; do not branch on `answer_mode` strings in new code, and keep the JS mirror (`normalizeAnswerOptions`) in step.
 19. **Fallback never overrides an ancestor's answer.** If the requested type exists anywhere in the leaf's chain (even already printed for an earlier part), the other type is not tried; this keeps a stem-level solution from being mixed with part-level answers.
+20. **Preserve posted `question_ids` order when permission-filtering.** `Question.query.filter(Question.id.in_(question_ids)).all()` returns rows in primary-key order, which silently destroys Manual Sort (`sort_mode='selection'`) for non-super-admins. Always filter via `filter_allowed_question_ids` (or a dict lookup over the posted list).
 
 ## Related
 

@@ -38,8 +38,68 @@
     .qsheet-head > .qsheet-actions { margin-left: auto; }
     .qsheet .question-checkbox,
     .qsheet .stem-checkbox { width: 1.2rem; height: 1.2rem; margin: 0; flex-shrink: 0; cursor: pointer; }
+    /* Higher-contrast checkbox borders so selection targets are clearly visible */
+    #questionList .form-check-input {
+        border-color: #94a3b8;
+        border-width: 1.5px;
+    }
+    #questionList .form-check-input:hover:not(:checked):not(:indeterminate) {
+        border-color: #475569;
+    }
+    #questionList .form-check-input:checked,
+    #questionList .form-check-input:indeterminate {
+        border-color: #0d6efd;
+    }
+    /* Collapse HTMX loading indicator when idle so it does not leave a blank gap above Select All */
+    #loading.htmx-indicator {
+        display: none;
+    }
+    #loading.htmx-indicator.htmx-request {
+        display: block;
+        padding: 0.75rem 0;
+    }
     .qsheet-actions { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: flex-end; }
-    .qsheet-actions .btn { padding: .15rem .45rem; }
+    .qsheet-actions .btn {
+        padding: .15rem .48rem;
+        background: #fff;
+        border-color: #d0d7de;
+        color: #334155;
+        font-weight: 500;
+        transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    }
+    .qsheet-actions .btn-outline-primary .bi { color: #0d6efd; }
+    .qsheet-actions .btn-outline-primary:hover,
+    .qsheet-actions .btn-outline-primary:focus-visible {
+        background: #eef6ff; border-color: #86b7fe; color: #0a58ca;
+    }
+    .qsheet-actions .btn-outline-success .bi { color: #198754; }
+    .qsheet-actions .btn-outline-success:hover,
+    .qsheet-actions .btn-outline-success:focus-visible {
+        background: #e6f4ea; border-color: #75b798; color: #146c43;
+    }
+    .qsheet-actions .btn-outline-info .bi { color: #0284c7; }
+    .qsheet-actions .btn-outline-info:hover,
+    .qsheet-actions .btn-outline-info:focus-visible {
+        background: #e0f2fe; border-color: #7dd3fc; color: #0369a1;
+    }
+    .qsheet-actions .btn-outline-secondary .bi { color: #64748b; }
+    .qsheet-actions .btn-outline-secondary:hover,
+    .qsheet-actions .btn-outline-secondary:focus-visible {
+        background: #f1f5f9; border-color: #94a3b8; color: #1e293b;
+    }
+    .qsheet-actions .btn-outline-dark .bi { color: #6366f1; }
+    .qsheet-actions .btn-outline-dark:hover,
+    .qsheet-actions .btn-outline-dark:focus-visible {
+        background: #eef2ff; border-color: #a5b4fc; color: #4338ca;
+    }
+    .qsheet-actions .btn-outline-warning {
+        color: #855a00;
+    }
+    .qsheet-actions .btn-outline-warning .bi { color: #b45309; }
+    .qsheet-actions .btn-outline-warning:hover,
+    .qsheet-actions .btn-outline-warning:focus-visible {
+        background: #fff8e1; border-color: #f0c96a; color: #7c5200;
+    }
 
     .qsheet-row {
         position: relative;
@@ -276,6 +336,15 @@
             position: sticky;
             top: 0;
             z-index: 25;
+        }
+        .filter-sidebar .sidebar-search-sticky {
+            position: sticky;
+            bottom: 0;
+            z-index: 20;
+            background: #fff;
+            border-top: 1px solid #eef1f5;
+            margin: 0.5rem -1rem -1rem;
+            padding: 0.65rem 1rem;
         }
     }
     .filter-sidebar .subject-header-select {
@@ -668,27 +737,54 @@
                             </div>
                         </div>
 
-                        <!-- Hidden advanced filters notice (Easy mode only) -->
-                        <div id="hiddenAdvancedFiltersNotice" class="alert alert-warning py-1 px-2 mb-2 small oqb-easy-only d-none" role="status">
-                            <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap">
-                                <span id="hiddenAdvancedFiltersText"></span>
-                                <span class="d-inline-flex gap-2">
-                                    <a href="#" class="alert-link" onclick="OQB.setUiMode('advanced'); return false;">{{ t('Show') }}</a>
-                                    <a href="#" class="alert-link" onclick="clearHiddenAdvancedFilters(); return false;">{{ t('Clear') }}</a>
-                                </span>
+                        <hr class="my-3">
+
+                        <!-- Sort Configuration -->
+                        <div class="sort-config-panel mb-2">
+                            <label class="form-label d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-sort-alpha-down"></i> {{ t('Sort By') }}</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="addSortCriterion()">
+                                    <i class="bi bi-plus"></i> {{ t('Add') }}
+                                </button>
+                            </label>
+                            <small class="text-muted d-block mb-2">{{ t('Drag to reorder. First criterion has highest priority.') }}</small>
+                            <div id="sortCriteria" class="sort-criteria-list">
+                                <!-- Sort criteria items will be added here dynamically -->
+                            </div>
+                            <!-- Manual block reordering (shown only when a grouping field is in the sort) -->
+                            <div id="reorderBlocksWrap" class="mt-2 oqb-advanced-only" style="display:none;">
+                                <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="openReorderBlocksModal()">
+                                    <i class="bi bi-grip-horizontal"></i> {{ t('Reorder blocks') }}
+                                    <span id="reorderBlocksActive" class="badge bg-success ms-1" style="display:none;">{{ t('custom') }}</span>
+                                </button>
+                                <small id="reorderBlocksHint" class="text-muted d-block mt-1"></small>
                             </div>
                         </div>
 
-                        <div class="d-flex gap-2">
-                            <div class="search-btn-wrapper" id="searchBtnWrapper">
-                                <button type="submit" class="btn btn-primary w-100" id="searchBtn">
-                                    <i class="bi bi-search"></i> {{ t('Search') }}
-                                </button>
-                                <span class="filter-modified-badge" id="filterModifiedBadge" style="display: none;" title="{{ t('Filters changed - click Search to apply') }}">!</span>
+                        <!-- Sticky Search / Reset footer (desktop) -->
+                        <div class="sidebar-search-sticky">
+                            <!-- Hidden advanced filters notice (Easy mode only) -->
+                            <div id="hiddenAdvancedFiltersNotice" class="alert alert-warning py-1 px-2 mb-2 small oqb-easy-only d-none" role="status">
+                                <div class="d-flex align-items-center justify-content-between gap-1 flex-wrap">
+                                    <span id="hiddenAdvancedFiltersText"></span>
+                                    <span class="d-inline-flex gap-2">
+                                        <a href="#" class="alert-link" onclick="OQB.setUiMode('advanced'); return false;">{{ t('Show') }}</a>
+                                        <a href="#" class="alert-link" onclick="clearHiddenAdvancedFilters(); return false;">{{ t('Clear') }}</a>
+                                    </span>
+                                </div>
                             </div>
-                            <button type="button" class="btn btn-outline-secondary" onclick="resetFilters()" title="{{ t('Reset filters to defaults (keeps the current subject)') }}">
-                                <i class="bi bi-arrow-counterclockwise"></i>
-                            </button>
+
+                            <div class="d-flex gap-2">
+                                <div class="search-btn-wrapper" id="searchBtnWrapper">
+                                    <button type="submit" class="btn btn-primary w-100" id="searchBtn">
+                                        <i class="bi bi-search"></i> {{ t('Search') }}
+                                    </button>
+                                    <span class="filter-modified-badge" id="filterModifiedBadge" style="display: none;" title="{{ t('Filters changed - click Search to apply') }}">!</span>
+                                </div>
+                                <button type="button" class="btn btn-outline-secondary" onclick="resetFilters()" title="{{ t('Reset filters to defaults (keeps the current subject)') }}">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </div>
                         </div>
                         
                         <!-- Hidden input for sort config -->
@@ -709,30 +805,6 @@
                         <input type="hidden" name="ids" id="idsInput" value="">
                     </div>
                 </form>
-
-                <div class="card-body border-top pt-3">
-                    <!-- Sort Configuration -->
-                    <div class="sort-config-panel">
-                        <label class="form-label d-flex justify-content-between align-items-center">
-                            <span><i class="bi bi-sort-alpha-down"></i> {{ t('Sort By') }}</span>
-                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addSortCriterion()">
-                                <i class="bi bi-plus"></i> {{ t('Add') }}
-                            </button>
-                        </label>
-                        <small class="text-muted d-block mb-2">{{ t('Drag to reorder. First criterion has highest priority.') }}</small>
-                        <div id="sortCriteria" class="sort-criteria-list">
-                            <!-- Sort criteria items will be added here dynamically -->
-                        </div>
-                        <!-- Manual block reordering (shown only when a grouping field is in the sort) -->
-                        <div id="reorderBlocksWrap" class="mt-2 oqb-advanced-only" style="display:none;">
-                            <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="openReorderBlocksModal()">
-                                <i class="bi bi-grip-horizontal"></i> {{ t('Reorder blocks') }}
-                                <span id="reorderBlocksActive" class="badge bg-success ms-1" style="display:none;">{{ t('custom') }}</span>
-                            </button>
-                            <small id="reorderBlocksHint" class="text-muted d-block mt-1"></small>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -759,7 +831,7 @@
                             </button>
                         </span>
                     </div>
-                    <div class="qheader-actions">
+                    <div class="qheader-actions no-selection">
                         {% if current_user.can_generate() %}
                         <button type="button" class="btn btn-sm btn-success" id="generateBtn" style="display:none"
                                 onclick="generateDocument()" title="{{ t('Generate') }}">
@@ -868,7 +940,7 @@
                     </div>
                     </div>
                 </div>
-                <div class="card-body">
+                <div class="card-body pt-3">
                     <!-- QID list filter banner (shown when ?qids= URL param is active) -->
                     <div id="qidsFilterBanner" class="alert alert-info py-2 px-3 d-none mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div>
@@ -2186,8 +2258,9 @@ function initFilterChangeListeners() {
     
     // Listen for changes on all form elements
     filterForm.addEventListener('change', function(event) {
-        // Skip hidden inputs and non-filter elements
+        // Skip hidden inputs and Sort By controls (handled by updateSortConfigInput)
         if (event.target.type === 'hidden' && event.target.id !== 'sortConfigInput') return;
+        if (event.target.closest && event.target.closest('.sort-config-panel')) return;
         // If the QID list filter (anomaly view) is currently active, any sidebar
         // change means the user wants normal browsing — clear it so their filter
         // actually applies on the next search.
@@ -3287,8 +3360,12 @@ function paintSelectionCounter(el, text, count) {
     }
     const clearBtn = el.querySelector('.selection-chip-clear');
     if (clearBtn) clearBtn.hidden = !has;
-    if (el.id === 'mainSelectionCounter' && typeof syncShowSelectedChipUI === 'function') {
-        syncShowSelectedChipUI(count);
+    if (el.id === 'mainSelectionCounter') {
+        const actions = document.querySelector('.qheader-actions');
+        if (actions) actions.classList.toggle('no-selection', !has);
+        if (typeof syncShowSelectedChipUI === 'function') {
+            syncShowSelectedChipUI(count);
+        }
     }
 }
 

@@ -152,6 +152,24 @@
             max-height: calc(100vh - 96px);
             overflow-y: auto;
             overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+        }
+        .filter-sidebar::-webkit-scrollbar,
+        .year-checkbox-list::-webkit-scrollbar,
+        .multi-select-checkbox-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .filter-sidebar::-webkit-scrollbar-thumb,
+        .year-checkbox-list::-webkit-scrollbar-thumb,
+        .multi-select-checkbox-list::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.32);
+            border-radius: 999px;
+        }
+        .filter-sidebar::-webkit-scrollbar-thumb:hover,
+        .year-checkbox-list::-webkit-scrollbar-thumb:hover,
+        .multi-select-checkbox-list::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.55);
         }
         
         /* Mobile: Remove sticky filter sidebar for natural scrolling */
@@ -265,6 +283,23 @@
             background: #eef1f5;
             border-color: #adb5bd;
             color: #212529;
+        }
+        /* Mute selection-dependent primary actions until at least 1 question is selected */
+        .qheader-actions.no-selection #generateBtn,
+        .qheader-actions.no-selection #viewModeBtn,
+        .qheader-actions.no-selection #batchEditBtn {
+            background: #f8f9fa;
+            border-color: #dee2e6;
+            color: #6c757d;
+            opacity: 0.8;
+        }
+        .qheader-actions.no-selection #generateBtn:hover,
+        .qheader-actions.no-selection #viewModeBtn:hover,
+        .qheader-actions.no-selection #batchEditBtn:hover {
+            background: #eef1f5;
+            border-color: #ced4da;
+            color: #495057;
+            opacity: 1;
         }
         .qheader-actions .dropdown-toggle::after {
             margin-left: 0.15rem;
@@ -466,6 +501,8 @@
         .multi-select-checkbox-list {
             overflow-y: auto;
             overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
             max-height: 220px;
             flex: 1;
         }
