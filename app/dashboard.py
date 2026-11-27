@@ -29,15 +29,74 @@ import json
 dashboard_bp = Blueprint('dashboard', __name__, url_prefix='/dashboard')
 
 
+UNTAGGED_TOKEN = 'null'
+UNTAGGED_SECTION_TOKEN = '__null__'
+
+
 def normalize_sections(raw):
     """Section filter values as a list. Accepts the multi-select list or the
     legacy single string (``'all'`` / ``''`` mean no filter) that older saved
-    profiles and localStorage still carry."""
+    profiles and localStorage still carry. Preserves ``UNTAGGED_SECTION_TOKEN``."""
     if not raw:
         return []
     if isinstance(raw, str):
         raw = [raw]
-    return [s for s in raw if s is not None and str(s).strip() and s != 'all']
+    out = []
+    seen = set()
+    for s in raw:
+        if s is None:
+            continue
+        text = str(s).strip()
+        if not text or text.lower() == 'all':
+            continue
+        if text not in seen:
+            seen.add(text)
+            out.append(text)
+    return out
+
+
+def split_int_filter_tokens(raw, null_token=UNTAGGED_TOKEN):
+    """Split a multi-select integer filter list into ``(ints, include_null)``.
+
+    Non-digit tokens other than ``null_token`` are ignored; duplicates are
+    removed while preserving order."""
+    if not raw:
+        return [], False
+    if isinstance(raw, str):
+        raw = [raw]
+    ints = []
+    seen = set()
+    include_null = False
+    null_lower = null_token.lower()
+    for item in raw:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if not text:
+            continue
+        if text.lower() == null_lower:
+            include_null = True
+        elif text.isdigit():
+            val = int(text)
+            if val not in seen:
+                seen.add(val)
+                ints.append(val)
+    return ints, include_null
+
+
+def split_section_tokens(raw, null_token=UNTAGGED_SECTION_TOKEN):
+    """Split normalized section values into ``(values, include_null)``."""
+    sections = normalize_sections(raw)
+    values = []
+    seen = set()
+    include_null = False
+    for s in sections:
+        if s == null_token:
+            include_null = True
+        elif s not in seen:
+            seen.add(s)
+            values.append(s)
+    return values, include_null
 
 
 def _descendants_of_matching_stems(qid_pattern):
@@ -126,18 +185,29 @@ def _build_filtered_query(params):
 
     # Filter by years (for PP only)
     if years:
-        year_ints = [int(y) for y in years if str(y).isdigit()]
-        if year_ints:
+        year_ints, include_null = split_int_filter_tokens(years)
+        if year_ints and include_null:
+            query = query.filter(or_(Question.year.in_(year_ints), Question.year.is_(None)))
+        elif year_ints:
             query = query.filter(Question.year.in_(year_ints))
+        elif include_null:
+            query = query.filter(Question.year.is_(None))
 
     # Filter by sections
     if sections:
-        query = query.filter(Question.section.in_(sections))
+        sec_vals, include_null = split_section_tokens(sections)
+        null_sec = or_(Question.section.is_(None), Question.section == '')
+        if sec_vals and include_null:
+            query = query.filter(or_(Question.section.in_(sec_vals), null_sec))
+        elif sec_vals:
+            query = query.filter(Question.section.in_(sec_vals))
+        elif include_null:
+            query = query.filter(null_sec)
 
     # Filter by topics
     if topics:
-        topic_ids = [int(t) for t in topics if str(t).isdigit()]
-        if topic_ids:
+        topic_ids, include_null = split_int_filter_tokens(topics)
+        if topic_ids or include_null:
             if topic_mode == 'AND' and len(topic_ids) > 1:
                 for tid in topic_ids:
                     query = query.filter(
@@ -146,21 +216,28 @@ def _build_filtered_query(params):
                             Question.minor_topics.any(Topic.id == tid)
                         )
                     )
+                if include_null:
+                    query = query.filter(Question.major_topic_id.is_(None))
             else:
-                if is_crosstopic:
-                    query = query.filter(
-                        or_(
-                            Question.major_topic_id.in_(topic_ids),
-                            Question.minor_topics.any(Topic.id.in_(topic_ids))
+                clauses = []
+                if topic_ids:
+                    if is_crosstopic:
+                        clauses.append(
+                            or_(
+                                Question.major_topic_id.in_(topic_ids),
+                                Question.minor_topics.any(Topic.id.in_(topic_ids))
+                            )
                         )
-                    )
-                else:
-                    query = query.filter(Question.major_topic_id.in_(topic_ids))
+                    else:
+                        clauses.append(Question.major_topic_id.in_(topic_ids))
+                if include_null:
+                    clauses.append(Question.major_topic_id.is_(None))
+                query = query.filter(or_(*clauses) if len(clauses) > 1 else clauses[0])
 
     # Filter by subtopics
     if subtopics:
-        subtopic_ids = [int(s) for s in subtopics if str(s).isdigit()]
-        if subtopic_ids:
+        subtopic_ids, include_null = split_int_filter_tokens(subtopics)
+        if subtopic_ids or include_null:
             if subtopic_mode == 'AND' and len(subtopic_ids) > 1:
                 for sid in subtopic_ids:
                     query = query.filter(
@@ -169,33 +246,47 @@ def _build_filtered_query(params):
                             Question.subtopics.any(Subtopic.id == sid)
                         )
                     )
+                if include_null:
+                    query = query.filter(Question.major_subtopic_id.is_(None))
             else:
-                if is_crosssubtopic:
-                    query = query.filter(
-                        or_(
-                            Question.major_subtopic_id.in_(subtopic_ids),
-                            Question.subtopics.any(Subtopic.id.in_(subtopic_ids))
+                clauses = []
+                if subtopic_ids:
+                    if is_crosssubtopic:
+                        clauses.append(
+                            or_(
+                                Question.major_subtopic_id.in_(subtopic_ids),
+                                Question.subtopics.any(Subtopic.id.in_(subtopic_ids))
+                            )
                         )
-                    )
-                else:
-                    query = query.filter(Question.major_subtopic_id.in_(subtopic_ids))
+                    else:
+                        clauses.append(Question.major_subtopic_id.in_(subtopic_ids))
+                if include_null:
+                    clauses.append(Question.major_subtopic_id.is_(None))
+                query = query.filter(or_(*clauses) if len(clauses) > 1 else clauses[0])
 
     # Filter by chapters
     if chapters:
-        chapter_ids = [int(c) for c in chapters if str(c).isdigit()]
-        if chapter_ids:
+        chapter_ids, include_null = split_int_filter_tokens(chapters)
+        if chapter_ids and include_null:
+            query = query.filter(or_(Question.chapter_id.in_(chapter_ids), Question.chapter_id.is_(None)))
+        elif chapter_ids:
             query = query.filter(Question.chapter_id.in_(chapter_ids))
+        elif include_null:
+            query = query.filter(Question.chapter_id.is_(None))
 
     # Filter by subchapters
     if subchapters:
-        subchapter_ids = [int(sc) for sc in subchapters if str(sc).isdigit()]
-        if subchapter_ids:
+        subchapter_ids, include_null = split_int_filter_tokens(subchapters)
+        if subchapter_ids and include_null:
+            query = query.filter(or_(Question.subchapter_id.in_(subchapter_ids), Question.subchapter_id.is_(None)))
+        elif subchapter_ids:
             query = query.filter(Question.subchapter_id.in_(subchapter_ids))
+        elif include_null:
+            query = query.filter(Question.subchapter_id.is_(None))
 
     # Filter by levels
     if levels:
-        level_ints = [int(l) for l in levels if str(l).isdigit()]
-        include_null = 'null' in levels
+        level_ints, include_null = split_int_filter_tokens(levels)
         if level_ints and include_null:
             query = query.filter(or_(Question.level.in_(level_ints), Question.level.is_(None)))
         elif level_ints:
@@ -883,19 +974,35 @@ def selection_units():
 @dashboard_bp.route('/api/topics/<subject_id>')
 @login_required
 def get_topics(subject_id):
-    """Get topics for a subject (hidden ones only with ``include_hidden=1``)."""
+    """Get topics for a subject (hidden ones only with ``include_hidden=1``).
+    With ``with_meta=1``, returns ``{items, has_untagged}``."""
+    with_meta = request.args.get('with_meta') == '1'
     # Check subject access
     if not current_user.has_subject_access(subject_id):
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     
     query = Topic.query.filter_by(subject_id=subject_id)
     if request.args.get('include_hidden', '0') != '1':
         query = query.filter(Topic.hidden == False)
     topics = query.order_by(Topic.sort_order, Topic.id).all()
     topic_nums = subject_numbers(subject_id)[0]
-    return jsonify([dict(
+    items = [dict(
         _tax_names(t), id=t.id, hidden=t.hidden, number=topic_nums.get(t.id),
-    ) for t in topics])
+    ) for t in topics]
+    if with_meta:
+        has_untagged = (
+            db.session.query(Question.id)
+            .filter(
+                Question.subject == subject_id,
+                Question.major_topic_id.is_(None),
+                leaf_clause(),
+            )
+            .limit(1)
+            .first()
+            is not None
+        )
+        return jsonify({'items': items, 'has_untagged': has_untagged})
+    return jsonify(items)
 
 @dashboard_bp.route('/api/subtopics')
 @login_required
@@ -906,17 +1013,19 @@ def get_subtopics():
         topic_ids: comma-separated topic IDs
         include_hidden: if '1', include hidden subtopics (for admin edit modes)
         q_type: 'all', 'MC', or 'CQ' - filter question counts by type
+        with_meta: if '1', return ``{items, has_untagged}``
     """
+    with_meta = request.args.get('with_meta') == '1'
     topic_ids = request.args.get('topic_ids', '').split(',')
     topic_ids = [int(tid) for tid in topic_ids if tid.isdigit()]
     include_hidden = request.args.get('include_hidden', '0') == '1'
     q_type = request.args.get('q_type', 'all')
     
     if not topic_ids:
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     owners = authz.taxonomy_subjects(Topic, topic_ids)
     if not owners:
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     authz.require_subjects(owners, 'viewer')
     
     query = Subtopic.query.filter(Subtopic.topic_id.in_(topic_ids))
@@ -958,22 +1067,51 @@ def get_subtopics():
             types=[t for t in ('MC', 'CQ') if type_counts.get(t)],
             number=sub_nums.get(s.id),
         ))
-    
+
+    if with_meta:
+        untagged_q = db.session.query(Question.id).filter(
+            or_(
+                Question.major_topic_id.in_(topic_ids),
+                Question.minor_topics.any(Topic.id.in_(topic_ids)),
+            ),
+            Question.major_subtopic_id.is_(None),
+            leaf_clause(),
+        )
+        if q_type and q_type != 'all':
+            untagged_q = untagged_q.filter(Question.q_type == q_type)
+        has_untagged = untagged_q.limit(1).first() is not None
+        return jsonify({'items': result, 'has_untagged': has_untagged})
     return jsonify(result)
 
 @dashboard_bp.route('/api/chapters/<subject_id>')
 @login_required
 def get_chapters(subject_id):
-    """Get chapters for a subject (hidden ones only with ``include_hidden=1``)."""
+    """Get chapters for a subject (hidden ones only with ``include_hidden=1``).
+    With ``with_meta=1``, returns ``{items, has_untagged}``."""
+    with_meta = request.args.get('with_meta') == '1'
     # Check subject access
     if not current_user.has_subject_access(subject_id):
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     
     query = Chapter.query.filter_by(subject_id=subject_id)
     if request.args.get('include_hidden', '0') != '1':
         query = query.filter(Chapter.hidden == False)
     chapters_list = query.order_by(Chapter.sort_order, Chapter.id).all()
-    return jsonify([dict(_tax_names(c), id=c.id, hidden=c.hidden) for c in chapters_list])
+    items = [dict(_tax_names(c), id=c.id, hidden=c.hidden) for c in chapters_list]
+    if with_meta:
+        has_untagged = (
+            db.session.query(Question.id)
+            .filter(
+                Question.subject == subject_id,
+                Question.chapter_id.is_(None),
+                leaf_clause(),
+            )
+            .limit(1)
+            .first()
+            is not None
+        )
+        return jsonify({'items': items, 'has_untagged': has_untagged})
+    return jsonify(items)
 
 @dashboard_bp.route('/api/subchapters')
 @login_required
@@ -983,16 +1121,18 @@ def get_subchapters():
     Query params:
         chapter_ids: comma-separated chapter IDs
         include_hidden: if '1', include hidden subchapters (for admin edit modes)
+        with_meta: if '1', return ``{items, has_untagged}``
     """
+    with_meta = request.args.get('with_meta') == '1'
     chapter_ids = request.args.get('chapter_ids', '').split(',')
     chapter_ids = [int(cid) for cid in chapter_ids if cid.isdigit()]
     include_hidden = request.args.get('include_hidden', '0') == '1'
     
     if not chapter_ids:
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     owners = authz.taxonomy_subjects(Chapter, chapter_ids)
     if not owners:
-        return jsonify([])
+        return jsonify({'items': [], 'has_untagged': False} if with_meta else [])
     authz.require_subjects(owners, 'viewer')
     
     query = Subchapter.query.filter(Subchapter.chapter_id.in_(chapter_ids))
@@ -1002,16 +1142,32 @@ def get_subchapters():
         query = query.filter(Subchapter.hidden == False)
     
     subchapters_list = query.order_by(Subchapter.sort_order).all()
-    return jsonify([dict(_tax_names(sc), id=sc.id, chapter_id=sc.chapter_id, hidden=sc.hidden)
-                    for sc in subchapters_list])
+    items = [dict(_tax_names(sc), id=sc.id, chapter_id=sc.chapter_id, hidden=sc.hidden)
+             for sc in subchapters_list]
+    if with_meta:
+        has_untagged = (
+            db.session.query(Question.id)
+            .filter(
+                Question.chapter_id.in_(chapter_ids),
+                Question.subchapter_id.is_(None),
+                leaf_clause(),
+            )
+            .limit(1)
+            .first()
+            is not None
+        )
+        return jsonify({'items': items, 'has_untagged': has_untagged})
+    return jsonify(items)
 
 @dashboard_bp.route('/api/years/<subject_id>/<source>')
 @login_required
 def get_years(subject_id, source):
-    """Get available years for a subject and source"""
+    """Get available years for a subject and source.
+    With ``with_meta=1``, returns ``{values, has_untagged}``."""
+    with_meta = request.args.get('with_meta') == '1'
     # Check subject access
     if not current_user.has_subject_access(subject_id):
-        return jsonify([])
+        return jsonify({'values': [], 'has_untagged': False} if with_meta else [])
     
     years = db.session.query(Question.year)\
         .filter(Question.subject == subject_id)\
@@ -1020,26 +1176,57 @@ def get_years(subject_id, source):
         .distinct()\
         .order_by(Question.year.desc())\
         .all()
-
-    return jsonify([y[0] for y in years])
+    values = [y[0] for y in years]
+    if with_meta:
+        has_untagged = (
+            db.session.query(Question.id)
+            .filter(
+                Question.subject == subject_id,
+                Question.source == source,
+                Question.year.is_(None),
+                leaf_clause(),
+            )
+            .limit(1)
+            .first()
+            is not None
+        )
+        return jsonify({'values': values, 'has_untagged': has_untagged})
+    return jsonify(values)
 
 @dashboard_bp.route('/api/sections/<subject_id>/<source>')
 @login_required
 def get_sections(subject_id, source):
-    """Get available sections for a subject and source"""
+    """Get available sections for a subject and source.
+    With ``with_meta=1``, returns ``{values, has_untagged}``."""
+    with_meta = request.args.get('with_meta') == '1'
     # Check subject access
     if not current_user.has_subject_access(subject_id):
-        return jsonify([])
+        return jsonify({'values': [], 'has_untagged': False} if with_meta else [])
     
     sections = db.session.query(Question.section)\
         .filter(Question.subject == subject_id)\
         .filter(Question.source == source)\
         .filter(Question.section.isnot(None))\
+        .filter(Question.section != '')\
         .distinct()\
         .order_by(Question.section)\
         .all()
-
-    return jsonify([s[0] for s in sections])
+    values = [s[0] for s in sections]
+    if with_meta:
+        has_untagged = (
+            db.session.query(Question.id)
+            .filter(
+                Question.subject == subject_id,
+                Question.source == source,
+                or_(Question.section.is_(None), Question.section == ''),
+                leaf_clause(),
+            )
+            .limit(1)
+            .first()
+            is not None
+        )
+        return jsonify({'values': values, 'has_untagged': has_untagged})
+    return jsonify(values)
 
 def _forward_asset_path(file_path):
     """Stored asset paths use forward slashes. Tolerate a legacy backslash row."""

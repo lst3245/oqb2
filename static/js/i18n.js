@@ -24,6 +24,8 @@
     var ALLOWED = { ui: ['en', 'zh'], tax: ['en', 'zh', 'both'], paper: ['en', 'zh', 'bi'] };
     // Dashboard keys that would override the new default version order.
     var PAPER_RESET_KEYS = ['oqb_versionPriority', 'oqb_previewLanguage'];
+    var UI_MODE_KEY = 'oqb_uiMode';
+    var UI_MODES = ['easy', 'advanced'];
 
     function readCookie(name) {
         var parts = document.cookie ? document.cookie.split('; ') : [];
@@ -121,4 +123,66 @@
         }
         window.location.reload();
     };
+
+    // System-wide Easy vs Advanced UI mode (default: 'easy').
+    function readUiMode() {
+        try {
+            var v = localStorage.getItem(UI_MODE_KEY);
+            return UI_MODES.indexOf(v) >= 0 ? v : 'easy';
+        } catch (e) {
+            return 'easy';
+        }
+    }
+
+    function syncUiModeButtons(mode) {
+        var btns = document.querySelectorAll('[data-oqb-ui-mode-btn]');
+        for (var i = 0; i < btns.length; i++) {
+            var isMatch = btns[i].getAttribute('data-oqb-ui-mode-btn') === mode;
+            btns[i].classList.toggle('active', isMatch);
+            btns[i].setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+        }
+    }
+
+    function applyUiMode(mode, notify) {
+        var normalized = UI_MODES.indexOf(mode) >= 0 ? mode : 'easy';
+        if (document.documentElement) {
+            document.documentElement.dataset.oqbUiMode = normalized;
+        }
+        syncUiModeButtons(normalized);
+        if (notify) {
+            try {
+                window.dispatchEvent(new CustomEvent('oqb:uimode', { detail: { mode: normalized } }));
+            } catch (e) { /* ignore */ }
+        }
+        return normalized;
+    }
+
+    OQB.uiMode = function () {
+        var cur = document.documentElement && document.documentElement.dataset.oqbUiMode;
+        if (UI_MODES.indexOf(cur) >= 0) return cur;
+        return readUiMode();
+    };
+
+    OQB.isAdvancedMode = function () {
+        return OQB.uiMode() === 'advanced';
+    };
+
+    OQB.setUiMode = function (mode) {
+        var normalized = UI_MODES.indexOf(mode) >= 0 ? mode : 'easy';
+        try {
+            localStorage.setItem(UI_MODE_KEY, normalized);
+        } catch (e) { /* storage blocked */ }
+        return applyUiMode(normalized, true);
+    };
+
+    // Apply immediately in <head> before first paint to prevent flicker.
+    applyUiMode(readUiMode(), false);
+    document.addEventListener('DOMContentLoaded', function () {
+        syncUiModeButtons(OQB.uiMode());
+    });
+    window.addEventListener('storage', function (e) {
+        if (e && e.key === UI_MODE_KEY) {
+            applyUiMode(readUiMode(), true);
+        }
+    });
 })();

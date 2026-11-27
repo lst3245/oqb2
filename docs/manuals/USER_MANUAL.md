@@ -35,7 +35,7 @@ You stay signed in until you close the browser, for at most 12 hours, and you ar
 
 If a page says **"Your session has expired. Reload the page and try again."**, reload the page (or sign in again) and repeat what you were doing; this happens when a page stays open across a sign-out.
 
-**Logging out:** press **Logout (your name)** at the top right. This signs you out of the Question Bank only (not the SMS) and removes "Remember me" on that browser. A bookmarked logout link only asks you to confirm.
+**Logging out:** open the **Account** menu (person icon at the top right) and press **Log out**. This signs you out of the Question Bank only (not the SMS) and removes "Remember me" on that browser. A bookmarked logout link only asks you to confirm.
 
 ### Signing in from the school SMS
 
@@ -70,6 +70,7 @@ The top navigation bar has:
 - **Toolbox** — utilities such as Markup
 - **Requests** — report a problem and follow your reports ([section 12](#12-requests--reporting-a-problem)); a red number shows new replies
 - **Admin** — visible to admins only
+- **Easy | Advanced** — switches the interface between **Easy mode** (the default on first visit, showing the everyday controls on the Dashboard and Generate pages) and **Advanced mode** (showing every filter and document-formatting option). Switching is instant and remembered in this browser. If you load a preset or switch back to Easy mode while an advanced filter or option is active, it stays active and a small banner lets you see or clear it in one click.
 - **Language** (globe icon, also on the login page) — three separate choices, remembered on this computer / browser only:
   - **Interface language**: English or 繁體中文 for every page's menus, buttons, labels and messages. Progress logs of long jobs (import, sync, AI batch runs), AI replies and the text of your questions stay as they are.
   - **Topic and chapter names**: English, 中文 or Both (`Basic Algebra 基礎代數`). A topic without a Chinese name always shows its English name. Searching a topic or chapter box finds it by either name.
@@ -100,18 +101,21 @@ Use the radio buttons: **DSE**, **CE**, **AL**, or **QB**. DSE/CE/AL are past pa
 
 | Filter | How It Works |
 |---|---|
-| **Years** | Multi-select dropdown (past papers only). Click "All" or "None" to toggle. |
-| **Section** | Multi-select dropdown of the sections available for the chosen subject and source (e.g. A, A1, B). Click "All" or "None" to toggle; leaving none ticked shows every section. |
-| **Topics** | Multi-select dropdown. Use **OR** mode (any selected topic) or **AND** mode (all selected topics). A subject can prefix each topic with its number, written as ordinary text (`01 Basic Algebra`), here and in the question tags, the tag editor and Batch Edit. That is on for every subject unless an admin turns it off. |
-| **Include tagged in minor** | (Topics) Also includes questions where the topic is a *minor* topic, not just the primary one. |
-| **Subtopics** | Appears after selecting topics. Also has OR/AND mode and an "Include tagged in minor" option. Each subtopic shows its question count (follows the Question Type filter) and an **MC** and/or **CQ** chip for the question types it contains (always for the whole library, whatever the Question Type filter). A subject can also prefix the number as ordinary text (`1.1 Law of Indices`); that is off unless an admin turns it on. The number is not a chip. |
-| **Show hidden** | The eye switch beside Topics, Subtopics, Chapters and Subchapters shows the items an admin has hidden (e.g. textbook chapters or retired topics). Off by default; your choice is remembered with your other filter settings. |
-| **Chapters** | Filter by textbook chapter (separate from the topic system). |
-| **Subchapters** | Appears after selecting chapters. |
-| **Level** | 1, 2, 3, or "Not Assigned". Multi-select. |
-| **Question Type** | MC (Multiple Choice), CQ (Conventional), or All. |
-| **QID Search** | Search directly by question ID. See below. |
+| **Question Type** | **All**, **MC** (Multiple Choice), or **CQ** (Conventional). |
+| **Years** | Multi-select dropdown (past papers only). Default is **Any** (no restriction, includes questions with no year). Click **Select all** to tick every listed option, or tick **(No year)** when available to include/find questions with no year. |
+| **Section** | Multi-select dropdown of the sections available for the chosen subject and source (e.g. A, A1, B). Default is **Any** (every section, including questions with no section); **(No section)** appears when untagged questions exist. |
+| **Topics** | Multi-select dropdown (default **Any**; **(Untagged)** appears when untagged questions exist). In **Advanced** mode you can switch between **OR** (any selected topic) and **AND** (all selected topics), show hidden topics, or tick **Include tagged in minor**. A subject can prefix each topic with its number, written as ordinary text (`01 Basic Algebra`), here and in the question tags, the tag editor and Batch Edit. That is on for every subject unless an admin turns it off. |
+| **Subtopics** | Appears after selecting topics (default **Any**). In **Advanced** mode it also has OR/AND mode, show-hidden, and **Include tagged in minor**. Each subtopic shows its question count (follows the Question Type filter) and an **MC** and/or **CQ** chip for the question types it contains (always for the whole library, whatever the Question Type filter). A subject can also prefix the number as ordinary text (`1.1 Law of Indices`); that is off unless an admin turns it on. The number is not a chip. |
+| **Show hidden** *(Advanced)* | The eye switch beside Topics, Subtopics, Chapters and Subchapters shows the items an admin has hidden (e.g. textbook chapters or retired topics). Off by default; your choice is remembered with your other filter settings. |
+| **Chapters** *(Advanced)* | Filter by textbook chapter (separate from the topic system). Default **Any**. |
+| **Subchapters** *(Advanced)* | Appears after selecting chapters. Default **Any**. |
+| **Level** *(Advanced)* | Toggle pills: **Any** (default), **1**, **2**, **3**, or **Untagged**. |
+| **QID Search** | Search directly by question ID (the **Strict** toggle appears in Advanced mode). See below. |
 | **Version Priority** | A drag-to-reorder list (EN / CH / BI / ENO / CHO; ENO/CHO are official public-exam scans). The card preview shows the highest-priority version available for each question. Drag (or use the up/down arrows) to reorder; the top wins. Your order is remembered in the browser. |
+
+When a multi-select filter is set to **Any** (0 items ticked), it includes every question — including untagged questions. Ticking items highlights the button; if untagged questions exist and you tick every tagged item without ticking `(Untagged)`, the button reads **All tagged** so you can tell untagged questions are excluded.
+
+If an advanced filter (such as Chapters, Level, or AND mode) is active while you are in **Easy** mode, a small notice appears above **Search** with **Show** (switches to Advanced mode) and **Clear** (resets only the hidden advanced filters).
 
 **Step 4 — Click Search**  
 The results panel updates (without a full page reload, powered by HTMX).
@@ -302,12 +306,14 @@ The **Selected Questions** panel on the right is what this paper will include. D
 
 ### Generation Options
 
-The page shows the most common choices first: file name, content/answers, numbering/headings, compact MC keys (when applicable), and question order. Less-common controls are grouped under **Advanced options**:
+In **Easy mode** (the default in the top navigation bar), the page stays compact with the everyday choices: presets, file name, answers placement and MC/CQ answer types, basic numbering/display switches, and question order. If a loaded preset, regenerated file, or previous edit has non-default advanced options active, they stay in effect and a small notice above **Generate** lists them with a **Show in Advanced mode** button.
+
+Switching to **Advanced mode** reveals fine-grained controls (answer fallback, answer source, compact MC key layout, starting number, long-question stem handling, answer QIDs, custom block order) plus the three **Advanced options** sections:
 - **Asset selection** — version and format priority, image width
 - **Document structure** — info lines, section headings, split-to-ZIP, and cross-topic notation
 - **Spacing and pagination** — MC/CQ spacing, keep-together, and answer/solution spacing
 
-Advanced sections are collapsed initially. A **customized** badge appears when a section differs from its defaults, and loading a preset or regenerating a file automatically opens customized sections so active settings are not hidden.
+Advanced sections are collapsed initially. A **customized** badge appears when a section differs from its defaults, and loading a preset, regenerating a file, or clicking **Show in Advanced mode** automatically opens customized sections so active settings are not hidden.
 
 #### Sort Order
 - **Custom Sort** — drag-to-reorder multi-level sort (same as dashboard sort)

@@ -29,6 +29,7 @@ Loaded in the `<head>` of `base.html`, `viewer.html` and `markup.html` as `js/i1
 | `OQB.setLang('ui' \| 'tax' \| 'paper', value)` | writes the cookie (per device, one year, path `/`) and reloads; used by `partials/language_menu.html` (navbar globe dropdown). `'paper'` also removes the dashboard's `oqb_versionPriority` / `oqb_previewLanguage` localStorage so the dashboard adopts the new default order |
 | `OQB.taxName(node)` / `OQB.bilingual(name, nameZh, mode)` | display name of a taxonomy API node (`name_en` / `name_zh`) in the taxonomy mode; falls back to `node.name` |
 | `OQB.taxSearchKey(node)` | lower-cased `name name_en name_zh` haystack — use for every taxonomy search box so both languages match |
+| `OQB.uiMode()` / `OQB.isAdvancedMode()` / `OQB.setUiMode(mode)` | system-wide Easy (`'easy'`, default) vs Advanced (`'advanced'`) interface mode backed by `localStorage['oqb_uiMode']`. Runs synchronously in `<head>` to set `html[data-oqb-ui-mode]` before paint, syncs the navbar `[data-oqb-ui-mode-btn]` segmented pill, dispatches `oqb:uimode`, and listens to cross-tab `storage` events. Mark advanced controls `.oqb-advanced-only` (hidden in Easy mode while keeping form inputs active) and Easy-only indicators/hints `.oqb-easy-only`. |
 
 Jinja side: `{{ t('English text', name=value) }}` for UI text, `{{ tax_name(node) }}` for a taxonomy node or subject, `OQB_HTML_LANG` for `<html lang>`. `showToast(message, …)` in the Edit modal runs `OQB.t(message)` itself, so a fixed toast string only needs a catalogue entry. Never send a displayed taxonomy name back to the server; post ids, or `name_en` where a name is required.
 
@@ -103,7 +104,7 @@ Shared overlay editor in `static/js/bbox_editor.js` + `static/css/bbox_editor.cs
 
 ## Multi-select dropdowns (custom, not `<select multiple>`)
 
-Topics, subtopics, chapters, years: Bootstrap dropdown with `data-bs-auto-close="outside"`, checkboxes in the panel, a search box, "All" / "None" buttons, and a hidden `<select multiple>` that carries the values on submit. Copy this pattern for any new multi-select filter.
+Topics, subtopics, chapters, subchapters, years, sections: Bootstrap dropdown with `data-bs-auto-close="outside"`, checkboxes in the panel, an optional search box, **Any** / **Select all** buttons (plus an `Any includes untagged questions.` hint when 0 ticked), optional `(No year)` / `(No section)` / `(Untagged)` bottom option when untagged leaf rows exist (`?with_meta=1`), and a hidden `<select multiple>` that carries the values on submit. **0 ticked = `Any`** (unfiltered, inactive button); **1+ ticked** highlights `.filter-btn-active` and labels clearly (`All listed`, `All tagged` when untagged exists and is unchecked, concise names, or `{n} <noun>`). Copy this pattern for any new multi-select filter.
 
 ## Drag-to-reorder (SortableJS only)
 
@@ -155,6 +156,7 @@ The same panel pattern (Configure → Review with a dry run → Run with log) is
 
 | Key | Owner |
 |---|---|
+| `oqb_uiMode` (`'easy'` \| `'advanced'`, default `'easy'`) | System-wide Easy / Advanced mode toggle (`static/js/i18n.js`, `templates/base.html`) |
 | `oqb_assetThumbsCompact` (`'1'`/`'0'`) | Edit modal asset preview density (`oqbInitThumbCompact`) |
 | `oqb_adminTaxonomyPreview` (`'1'`/`'0'`, absent = on) | Admin → Topics numbering & MC/CQ preview switch (`oqbTaxonomyAdmin`) |
 | `oqb_adminQuestionsState` (JSON `{subject, filtersBySubject, pageSize, sort}`) | Question Management (`admin_questions/_js_state.html`); replaced `oqb_adminQuestionsFilters`, which is deleted on load. The selection is never stored. |

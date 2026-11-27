@@ -132,6 +132,14 @@ class GenerationOptionsTemplateTests(unittest.TestCase):
         self.assertLess(confirm, drop)
         self.assertLess(self.template.index('removeQuestionModal', confirm), drop)
 
+    def test_easy_and_advanced_mode_hooks_and_indicator(self):
+        self.assertIn('id="advancedOptionsSection" class="oqb-advanced-only"', self.template)
+        self.assertIn('id="compactMcEasyHint"', self.template)
+        self.assertIn('id="hiddenAdvancedGenNotice"', self.template)
+        self.assertIn('onclick="showAdvancedGenOptions()"', self.template)
+        self.assertIn("window.addEventListener('oqb:uimode'", self.template)
+        self.assertIn('class="card mb-3 border-primary oqb-advanced-only" id="compactMcAnswerKeyPanel"', self.template)
+
 
 class NarrowQuestionIdsTests(unittest.TestCase):
     @classmethod

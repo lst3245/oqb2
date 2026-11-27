@@ -11,7 +11,7 @@
     {% if OQB_UI_LANG == 'zh' %}
     <script src="{{ url_for('i18n.catalogue_js', lang='zh') }}?v={{ OQB_I18N_VERSION }}"></script>
     {% endif %}
-    <script src="{{ url_for('static', filename='js/i18n.js') }}?v=3"></script>
+    <script src="{{ url_for('static', filename='js/i18n.js') }}?v=4"></script>
     <!-- CSRF token for fetch / XHR / htmx / form posts (docs/frontend/conventions.md).
          Must load before htmx and every page script. -->
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -82,6 +82,61 @@
             width: 2rem;
             flex-shrink: 0;
         }
+        /* Global Easy / Advanced UI mode (docs/frontend/conventions.md) */
+        html[data-oqb-ui-mode="easy"] .oqb-advanced-only {
+            display: none !important;
+        }
+        html[data-oqb-ui-mode="advanced"] .oqb-easy-only {
+            display: none !important;
+        }
+        .oqb-mode-switch {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            gap: 2px;
+        }
+        .oqb-mode-switch .oqb-mode-btn {
+            border: 0;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.88);
+            font-size: 0.78rem;
+            font-weight: 500;
+            line-height: 1.2;
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .oqb-mode-switch .oqb-mode-btn:hover,
+        .oqb-mode-switch .oqb-mode-btn:focus-visible {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.14);
+        }
+        .oqb-mode-switch .oqb-mode-btn.active {
+            background: #fff;
+            color: #0d6efd;
+            font-weight: 600;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+        }
+        .oqb-mode-switch .oqb-mode-btn[data-oqb-ui-mode-btn="advanced"].active {
+            background: #ffc107;
+            color: #212529;
+        }
+        .oqb-navbar .nav-icon-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding-left: 0.55rem;
+            padding-right: 0.55rem;
+        }
+        .oqb-navbar .nav-icon-link .bi {
+            font-size: 1.1rem;
+            line-height: 1;
+        }
         .question-card {
             margin-bottom: 1rem;
         }
@@ -91,10 +146,12 @@
             object-fit: contain;
         }
         .filter-sidebar {
+            display: block;
             position: sticky;
             top: 76px; /* Below navbar */
             max-height: calc(100vh - 96px);
             overflow-y: auto;
+            overscroll-behavior: contain;
         }
         
         /* Mobile: Remove sticky filter sidebar for natural scrolling */
@@ -408,6 +465,7 @@
         .year-checkbox-list,
         .multi-select-checkbox-list {
             overflow-y: auto;
+            overscroll-behavior: contain;
             max-height: 220px;
             flex: 1;
         }
@@ -631,96 +689,124 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
+                {% if current_user.is_authenticated %}
+                <ul class="navbar-nav me-auto ms-lg-2 align-items-lg-center">
+                    <li class="nav-item d-flex align-items-center my-1 my-lg-0">
+                        <div class="oqb-mode-switch" role="group" aria-label="{{ t('Interface mode') }}"
+                             title="{{ t('Switch between Easy mode (common options) and Advanced mode (all options)') }}">
+                            <button type="button" class="oqb-mode-btn" data-oqb-ui-mode-btn="easy"
+                                    onclick="OQB.setUiMode('easy')" aria-pressed="true">
+                                {{ t('Easy') }}
+                            </button>
+                            <button type="button" class="oqb-mode-btn" data-oqb-ui-mode-btn="advanced"
+                                    onclick="OQB.setUiMode('advanced')" aria-pressed="false">
+                                {{ t('Advanced') }}
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+                {% endif %}
+                <ul class="navbar-nav ms-auto align-items-lg-center">
                     {% if current_user.is_authenticated %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="{{ url_for('dashboard.index') }}">
-                                <i class="bi bi-grid"></i> {{ t('Dashboard') }}
-                            </a>
-                        </li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                                <i class="bi bi-person"></i> {{ t('My Stuff') }}
-                            </a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" href="{{ url_for('user.profiles') }}"><i class="bi bi-bookmark"></i> {{ t('Search Profiles') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('toolbox.index') }}"><i class="bi bi-tools"></i> {{ t('Toolbox') }}</a></li>
-                                {% if current_user.is_super_admin or not current_user.is_all_view_only() %}
-                                <li><a class="dropdown-item" href="{{ url_for('files.browser') }}"><i class="bi bi-folder2-open"></i> {{ t('File Browser') }}</a></li>
-                                {% endif %}
-                                {% if current_user.can_generate() %}
-                                <li><a class="dropdown-item" href="{{ url_for('user.sets') }}"><i class="bi bi-collection"></i> {{ t('Question Sets') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('user.gen_profiles') }}"><i class="bi bi-bookmark-star"></i> {{ t('Generation Presets') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('user.files') }}"><i class="bi bi-file-earmark-word"></i> {{ t('My Files') }}</a></li>
-                                {% endif %}
-                            </ul>
-                        </li>
-                        {% if requests_enabled() %}
-                        {% set _requests_unread = requests_unread_count() %}
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                                <i class="bi bi-chat-left-text"></i> {{ t('Requests') }}
-                                {% if _requests_unread %}<span class="badge rounded-pill bg-danger" id="nav-requests-unread" title="{{ t('Requests with new messages') }}">{{ _requests_unread }}</span>{% endif %}
-                            </a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" href="{{ url_for('support_requests.index') }}"><i class="bi bi-inbox"></i> {{ t('Requests') }}{% if _requests_unread %} <span class="badge rounded-pill bg-danger">{{ _requests_unread }}</span>{% endif %}</a></li>
-                                {% if requests_can_report() %}
-                                <li><a class="dropdown-item" href="{{ url_for('support_requests.new') }}"><i class="bi bi-flag"></i> {{ t('Report a problem') }}</a></li>
-                                {% endif %}
-                            </ul>
-                        </li>
-                        {% endif %}
-                        {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
-                        {% set _sms_alerts = sms_alert_count() if current_user.is_super_admin else 0 %}
-                        {% set _review_pending = review_pending_count() %}
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                                <i class="bi bi-gear"></i> {{ t('Admin') }}
-                                {% if _sms_alerts %}<span class="badge rounded-pill bg-danger" id="nav-sms-alerts" title="{{ t('SMS sign-in alerts') }}">{{ _sms_alerts }}</span>{% endif %}
-                                {% if _review_pending %}<span class="badge rounded-pill bg-warning text-dark" id="nav-review-pending" title="{{ t('Review items waiting') }}">{{ _review_pending }}</span>{% endif %}
-                            </a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" href="{{ url_for('admin.index') }}"><i class="bi bi-speedometer2"></i> {{ t('Admin Panel') }}</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.questions_page') }}"><i class="bi bi-journal-text"></i> {{ t('Question Management') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.topics') }}"><i class="bi bi-tags"></i> {{ t('Manage Topics') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.chapters') }}"><i class="bi bi-book"></i> {{ t('Manage Chapters') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('subject_ai.index') }}"><i class="bi bi-magic"></i> {{ t('AI Tagging Tuning') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('restore_points.page') }}"><i class="bi bi-clock-history"></i> {{ t('Restore Points') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('review.index') }}"><i class="bi bi-ui-checks"></i> {{ t('Review') }}{% if _review_pending %} <span class="badge rounded-pill bg-warning text-dark">{{ _review_pending }}</span>{% endif %}</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.export_import') }}"><i class="bi bi-arrow-left-right"></i> {{ t('Export / Import') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.smart_import_page') }}"><i class="bi bi-magic"></i> {{ t('Smart Import') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.pdf_import_page') }}"><i class="bi bi-filetype-pdf"></i> {{ t('PDF Import') }}</a></li>
-                                {% if current_user.is_super_admin %}
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.subjects') }}"><i class="bi bi-mortarboard"></i> {{ t('Manage Subjects') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.users') }}"><i class="bi bi-people"></i> {{ t('Manage Users') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('groups_admin.index') }}"><i class="bi bi-people-fill"></i> {{ t('User Groups') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('sms_admin.index') }}"><i class="bi bi-box-arrow-in-right"></i> {{ t('SMS sign-in') }}{% if _sms_alerts %} <span class="badge rounded-pill bg-danger">{{ _sms_alerts }}</span>{% endif %}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.health') }}"><i class="bi bi-heart-pulse"></i> {{ t('Database Health') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.files') }}"><i class="bi bi-folder2-open"></i> {{ t('File Browser') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.settings_page') }}"><i class="bi bi-sliders"></i> {{ t('System Settings') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.llm_endpoints_page') }}"><i class="bi bi-robot"></i> {{ t('LLM Endpoints') }}</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('admin.prompts_page') }}"><i class="bi bi-chat-square-text"></i> {{ t('AI Prompts') }}</a></li>
-                                {% if config.get('CHAT_LINKS_ENABLED', True) %}
-                                <li><a class="dropdown-item" href="{{ url_for('chat_links_admin.index') }}"><i class="bi bi-qr-code"></i> {{ t('Chat Links') }}</a></li>
-                                {% endif %}
-                                {% endif %}
-                            </ul>
-                        </li>
-                        {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link nav-icon-link" href="{{ url_for('dashboard.index') }}"
+                           title="{{ t('Dashboard') }}" aria-label="{{ t('Dashboard') }}">
+                            <i class="bi bi-house-door-fill"></i><span class="d-lg-none ms-2">{{ t('Dashboard') }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-person"></i> {{ t('My Stuff') }}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{{ url_for('user.profiles') }}"><i class="bi bi-bookmark"></i> {{ t('Search Profiles') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('toolbox.index') }}"><i class="bi bi-tools"></i> {{ t('Toolbox') }}</a></li>
+                            {% if current_user.is_super_admin or not current_user.is_all_view_only() %}
+                            <li><a class="dropdown-item" href="{{ url_for('files.browser') }}"><i class="bi bi-folder2-open"></i> {{ t('File Browser') }}</a></li>
+                            {% endif %}
+                            {% if current_user.can_generate() %}
+                            <li><a class="dropdown-item" href="{{ url_for('user.sets') }}"><i class="bi bi-collection"></i> {{ t('Question Sets') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('user.gen_profiles') }}"><i class="bi bi-bookmark-star"></i> {{ t('Generation Presets') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('user.files') }}"><i class="bi bi-file-earmark-word"></i> {{ t('My Files') }}</a></li>
+                            {% endif %}
+                        </ul>
+                    </li>
+                    {% if requests_enabled() %}
+                    {% set _requests_unread = requests_unread_count() %}
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-chat-left-text"></i> {{ t('Requests') }}
+                            {% if _requests_unread %}<span class="badge rounded-pill bg-danger" id="nav-requests-unread" title="{{ t('Requests with new messages') }}">{{ _requests_unread }}</span>{% endif %}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{{ url_for('support_requests.index') }}"><i class="bi bi-inbox"></i> {{ t('Requests') }}{% if _requests_unread %} <span class="badge rounded-pill bg-danger">{{ _requests_unread }}</span>{% endif %}</a></li>
+                            {% if requests_can_report() %}
+                            <li><a class="dropdown-item" href="{{ url_for('support_requests.new') }}"><i class="bi bi-flag"></i> {{ t('Report a problem') }}</a></li>
+                            {% endif %}
+                        </ul>
+                    </li>
+                    {% endif %}
+                    {% if current_user.is_super_admin or current_user.has_any_admin_access() %}
+                    {% set _sms_alerts = sms_alert_count() if current_user.is_super_admin else 0 %}
+                    {% set _review_pending = review_pending_count() %}
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-gear"></i> {{ t('Admin') }}
+                            {% if _sms_alerts %}<span class="badge rounded-pill bg-danger" id="nav-sms-alerts" title="{{ t('SMS sign-in alerts') }}">{{ _sms_alerts }}</span>{% endif %}
+                            {% if _review_pending %}<span class="badge rounded-pill bg-warning text-dark" id="nav-review-pending" title="{{ t('Review items waiting') }}">{{ _review_pending }}</span>{% endif %}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{{ url_for('admin.index') }}"><i class="bi bi-speedometer2"></i> {{ t('Admin Panel') }}</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.questions_page') }}"><i class="bi bi-journal-text"></i> {{ t('Question Management') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.topics') }}"><i class="bi bi-tags"></i> {{ t('Manage Topics') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.chapters') }}"><i class="bi bi-book"></i> {{ t('Manage Chapters') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('subject_ai.index') }}"><i class="bi bi-magic"></i> {{ t('AI Tagging Tuning') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('restore_points.page') }}"><i class="bi bi-clock-history"></i> {{ t('Restore Points') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('review.index') }}"><i class="bi bi-ui-checks"></i> {{ t('Review') }}{% if _review_pending %} <span class="badge rounded-pill bg-warning text-dark">{{ _review_pending }}</span>{% endif %}</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.export_import') }}"><i class="bi bi-arrow-left-right"></i> {{ t('Export / Import') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.smart_import_page') }}"><i class="bi bi-magic"></i> {{ t('Smart Import') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.pdf_import_page') }}"><i class="bi bi-filetype-pdf"></i> {{ t('PDF Import') }}</a></li>
+                            {% if current_user.is_super_admin %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.subjects') }}"><i class="bi bi-mortarboard"></i> {{ t('Manage Subjects') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}"><i class="bi bi-people"></i> {{ t('Manage Users') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('groups_admin.index') }}"><i class="bi bi-people-fill"></i> {{ t('User Groups') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('sms_admin.index') }}"><i class="bi bi-box-arrow-in-right"></i> {{ t('SMS sign-in') }}{% if _sms_alerts %} <span class="badge rounded-pill bg-danger">{{ _sms_alerts }}</span>{% endif %}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.health') }}"><i class="bi bi-heart-pulse"></i> {{ t('Database Health') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.files') }}"><i class="bi bi-folder2-open"></i> {{ t('File Browser') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.settings_page') }}"><i class="bi bi-sliders"></i> {{ t('System Settings') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.llm_endpoints_page') }}"><i class="bi bi-robot"></i> {{ t('LLM Endpoints') }}</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.prompts_page') }}"><i class="bi bi-chat-square-text"></i> {{ t('AI Prompts') }}</a></li>
+                            {% if config.get('CHAT_LINKS_ENABLED', True) %}
+                            <li><a class="dropdown-item" href="{{ url_for('chat_links_admin.index') }}"><i class="bi bi-qr-code"></i> {{ t('Chat Links') }}</a></li>
+                            {% endif %}
+                            {% endif %}
+                        </ul>
+                    </li>
+                    {% endif %}
                     {% endif %}
                     {% include 'partials/language_menu.html' %}
                     {% if current_user.is_authenticated %}
-                        <li class="nav-item">
-                            <form method="post" action="{{ url_for('auth.logout') }}" class="m-0">
-                                {{ csrf_field() }}
-                                <button type="submit" class="nav-link">
-                                    <i class="bi bi-box-arrow-right"></i> {{ t('Logout ({username})', username=current_user.username) }}
-                                </button>
-                            </form>
-                        </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle nav-icon-link" href="#" role="button" data-bs-toggle="dropdown"
+                           title="{{ current_user.username }}" aria-label="{{ t('Account') }}">
+                            <i class="bi bi-person-circle"></i><span class="d-lg-none ms-2">{{ current_user.username }}</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><h6 class="dropdown-header"><i class="bi bi-person-circle me-1"></i> {{ current_user.username }}</h6></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <form method="post" action="{{ url_for('auth.logout') }}" class="m-0">
+                                    {{ csrf_field() }}
+                                    <button type="submit" class="dropdown-item text-danger">
+                                        <i class="bi bi-box-arrow-right me-1"></i> {{ t('Log out') }}
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </li>
                     {% endif %}
                 </ul>
             </div>

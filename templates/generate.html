@@ -100,7 +100,10 @@
                                             </select>
                                         </div>
                                     </div>
-                                    <div class="form-check mb-3">
+                                    <div id="compactMcEasyHint" class="small text-muted mt-1 oqb-easy-only" style="display: none;">
+                                        <i class="bi bi-table"></i> {{ t('Compact MC answer key uses the default table (5 per row). Switch to Advanced to customize.') }}
+                                    </div>
+                                    <div class="form-check mb-3 oqb-advanced-only">
                                         <input type="checkbox" class="form-check-input" id="answerFallback"
                                                name="answer_fallback" checked onchange="updateAnswerQidVisibility()">
                                         <label class="form-check-label" for="answerFallback">
@@ -109,7 +112,7 @@
                                     </div>
                                 </div>
 
-                                <div id="answerPreferenceDiv" style="display: none;">
+                                <div id="answerPreferenceDiv" class="oqb-advanced-only" style="display: none;">
                                     <label class="form-label fw-bold" for="answerPreference">{{ t('Answer source') }}</label>
                                     <select class="form-select" name="answer_preference" id="answerPreference">
                                         <option value="image_first" selected>{{ t('Image First (fall back to text)') }}</option>
@@ -121,7 +124,7 @@
                         </div>
 
                         <!-- Compact MC answer key (MC answers = Compact answer key; after all questions only) -->
-                        <div class="card mb-3 border-primary" id="compactMcAnswerKeyPanel" style="display: none;">
+                        <div class="card mb-3 border-primary oqb-advanced-only" id="compactMcAnswerKeyPanel" style="display: none;">
                             <div class="card-header bg-primary bg-opacity-10 py-2">
                                 <strong>{{ t('Compact MC answer key') }}</strong>
                             </div>
@@ -187,14 +190,14 @@
                                     <small class="text-muted d-block ms-4">
                                         {{ t('These are new numbers for this generated paper, not the real-paper Question Number in the QID.') }}
                                     </small>
-                                    <div id="seqStartDiv" class="d-flex align-items-center gap-2 mt-2 ms-4">
+                                    <div id="seqStartDiv" class="d-flex align-items-center gap-2 mt-2 ms-4 oqb-advanced-only">
                                         <label class="form-label small mb-0 text-muted" for="seqStart">{{ t('Start from') }}</label>
                                         <input type="number" class="form-control form-control-sm" id="seqStart"
                                                name="seq_start" value="1" min="1" style="width:80px;">
                                     </div>
                                 </div>
 
-                                <div class="mb-3">
+                                <div class="mb-3 oqb-advanced-only">
                                     <label class="form-label small fw-bold mb-1" for="hierarchyMode">{{ t('Long questions / shared stems') }}</label>
                                     <select class="form-select form-select-sm" id="hierarchyMode" name="hierarchy_mode" style="max-width: 28rem;">
                                         <option value="selected" selected>{{ t('Only the parts I selected (plus their shared background)') }}</option>
@@ -214,7 +217,7 @@
                                             <div class="form-text">{{ t('Printed once per question (on the shared background or first part); parts are not re-labelled.') }}</div>
                                         </div>
                                     </div>
-                                    <div class="col-12 col-md-6" id="showQidAnswerDiv" style="display: none;">
+                                    <div class="col-12 col-md-6 oqb-advanced-only" id="showQidAnswerDiv" style="display: none;">
                                         <div class="form-check">
                                             <input type="checkbox" class="form-check-input" id="showQidAnswer"
                                                    name="show_qid_answer" checked>
@@ -265,7 +268,7 @@
                                         </button>
                                     </div>
                                     <div id="sortCriteria" class="sort-criteria-container"></div>
-                                    <div id="reorderBlocksWrap" class="mt-2" style="display:none;">
+                                    <div id="reorderBlocksWrap" class="mt-2 oqb-advanced-only" style="display:none;">
                                         <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="openReorderBlocksModal()">
                                             <i class="bi bi-grip-horizontal"></i> {{ t('Reorder blocks') }}
                                             <span id="reorderBlocksActive" class="badge bg-success ms-1" style="display:none;">{{ t('custom') }}</span>
@@ -283,6 +286,7 @@
                         </div>
 
                         <!-- Advanced options -->
+                        <div id="advancedOptionsSection" class="oqb-advanced-only">
                         <div class="d-flex align-items-center justify-content-between mt-4 mb-2">
                             <div>
                                 <h5 class="mb-0">{{ t('Advanced options') }}</h5>
@@ -556,7 +560,21 @@
                                 </div>
                             </div>
                         </div>
-                        
+                        </div><!-- /#advancedOptionsSection -->
+
+                        <div id="hiddenAdvancedGenNotice" class="alert alert-info py-2 px-3 mb-3 oqb-easy-only" style="display: none;">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="small">
+                                    <i class="bi bi-sliders"></i>
+                                    <strong id="hiddenAdvancedGenCount"></strong>
+                                    <span id="hiddenAdvancedGenList" class="text-muted ms-1"></span>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="showAdvancedGenOptions()">
+                                    {{ t('Show in Advanced mode') }}
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="d-flex gap-2">
                             <button type="submit" class="btn btn-success" id="generateBtn">
                                 <i class="bi bi-gear"></i> {{ t('Generate') }}
@@ -867,6 +885,9 @@ function updateReorderBlocksUI() {
     if (hint && active) hint.textContent = OQB.t('Custom block order active ({n} blocks).', {n: sortGroupOrder.order.length});
 
     writeSortGroupOrderInput();
+    if (typeof updateHiddenAdvancedGenNotice === 'function') {
+        updateHiddenAdvancedGenNotice();
+    }
 }
 
 // Initialize on page load
@@ -1741,12 +1762,14 @@ function readAnswerState() {
 function updateCompactMcAnswerKeyUI() {
     const state = readAnswerState();
     const panel = document.getElementById('compactMcAnswerKeyPanel');
+    const easyHint = document.getElementById('compactMcEasyHint');
     const hasSequentialNumbers = document.getElementById('showSeqNo').checked;
     const numberingOptions = document.getElementById('mcKeyNumberingOptions');
     const numberingHint = document.getElementById('mcKeyNumberingHint');
     const answerPreferenceHelp = document.getElementById('answerPreferenceHelp');
 
     panel.style.display = state.compact ? 'block' : 'none';
+    if (easyHint) easyHint.style.display = state.compact ? 'block' : 'none';
     numberingOptions.style.display = hasSequentialNumbers ? 'block' : 'none';
     numberingHint.style.display = hasSequentialNumbers ? 'none' : 'block';
     answerPreferenceHelp.textContent = state.compact
@@ -1842,7 +1865,84 @@ function syncAdvancedOptionSummaries({openCustomized = false} = {}) {
         if (structureCount) _openAdvancedSection('structureOptionsCollapse');
         if (spacingCount) _openAdvancedSection('spacingOptionsCollapse');
     }
+
+    updateHiddenAdvancedGenNotice({assetCount, structureCount, spacingCount});
 }
+
+let _lastAdvancedGenCounts = {assetCount: 0, structureCount: 0, spacingCount: 0};
+
+function getActiveHiddenAdvancedGenOptions(counts) {
+    const c = counts || _lastAdvancedGenCounts;
+    const items = [];
+    const state = readAnswerState();
+
+    if (state.placement !== 'none' && !document.getElementById('answerFallback')?.checked) {
+        items.push(OQB.t('Answer fallback'));
+    }
+    const answerPrefRelevant = state.usesAns || (state.fallback && state.usesSol);
+    if (answerPrefRelevant && (document.getElementById('answerPreference')?.value || 'image_first') !== 'image_first') {
+        items.push(OQB.t('Answer source'));
+    }
+    if (state.compact) {
+        const layout = document.getElementById('mcKeyLayout')?.value || 'table';
+        const cols = parseInt(document.getElementById('mcKeyColumns')?.value || '5', 10);
+        const maxRows = (document.getElementById('mcKeyMaxRows')?.value || '').trim();
+        const incSeq = document.getElementById('mcKeyIncludeSeq')?.checked ?? true;
+        const rangeTitle = document.getElementById('mcKeyRangeTitle')?.checked ?? false;
+        if (layout !== 'table' || cols !== 5 || maxRows !== '' || !incSeq || rangeTitle) {
+            items.push(OQB.t('Compact key'));
+        }
+    }
+    if (document.getElementById('showSeqNo')?.checked &&
+            parseInt(document.getElementById('seqStart')?.value || '1', 10) !== 1) {
+        items.push(OQB.t('Start from'));
+    }
+    if ((document.getElementById('hierarchyMode')?.value || 'selected') !== 'selected') {
+        items.push(OQB.t('Long questions'));
+    }
+    if (state.anyAnswer && !document.getElementById('showQidAnswer')?.checked) {
+        items.push(OQB.t('Answer QID'));
+    }
+    if (sortMode === 'custom' && sortGroupOrder && Array.isArray(sortGroupOrder.order) && sortGroupOrder.order.length > 0) {
+        items.push(OQB.t('Custom block order'));
+    }
+    if (c.assetCount > 0) items.push(OQB.t('Asset selection'));
+    if (c.structureCount > 0) items.push(OQB.t('Document structure'));
+    if (c.spacingCount > 0) items.push(OQB.t('Spacing'));
+    return items;
+}
+
+function updateHiddenAdvancedGenNotice(counts) {
+    if (counts) _lastAdvancedGenCounts = counts;
+    const notice = document.getElementById('hiddenAdvancedGenNotice');
+    if (!notice) return;
+    const isEasy = typeof OQB !== 'undefined' && typeof OQB.isAdvancedMode === 'function' ? !OQB.isAdvancedMode() : true;
+    const active = getActiveHiddenAdvancedGenOptions(_lastAdvancedGenCounts);
+    if (!isEasy || active.length === 0) {
+        notice.style.display = 'none';
+        return;
+    }
+    const countEl = document.getElementById('hiddenAdvancedGenCount');
+    const listEl = document.getElementById('hiddenAdvancedGenList');
+    if (countEl) {
+        countEl.textContent = active.length === 1
+            ? OQB.t('1 advanced option active:')
+            : OQB.t('{n} advanced options active:', {n: active.length});
+    }
+    if (listEl) listEl.textContent = active.join(', ');
+    notice.style.display = 'block';
+}
+
+function showAdvancedGenOptions() {
+    if (typeof OQB !== 'undefined' && typeof OQB.setUiMode === 'function') {
+        OQB.setUiMode('advanced');
+    }
+    syncAdvancedOptionSummaries({openCustomized: true});
+}
+
+window.addEventListener('oqb:uimode', () => {
+    updateHiddenAdvancedGenNotice();
+});
 
 function renderSortCriteria() {
     const container = document.getElementById('sortCriteria');
