@@ -318,6 +318,29 @@
                                             <div id="formatPriorityChips" class="d-flex gap-1 flex-wrap align-items-center"></div>
                                             <input type="hidden" name="format_priority" id="formatPriority" value="IMG,MD,DOC">
                                         </div>
+                                        <div class="mt-3">
+                                            <label class="form-label mb-1" for="imageScaleMode">{{ t('Image width (IMG assets)') }}</label>
+                                            <select class="form-select form-select-sm w-auto" id="imageScaleMode" name="image_scale_mode"
+                                                    onchange="updateImageScaleUI()">
+                                                <option value="auto" selected>{{ t('Original size (fit within 6 in, default)') }}</option>
+                                                <option value="full">{{ t('Full page width (100% of printable width)') }}</option>
+                                                <option value="custom">{{ t('Custom width (% of printable width)') }}</option>
+                                            </select>
+                                            <div id="imageScaleCustomWrap" style="display:none;">
+                                                <div class="d-flex align-items-center gap-2 mt-2">
+                                                    <input type="number" class="form-control form-control-sm" id="imageScalePct" name="image_scale_pct"
+                                                           min="10" max="100" step="5" value="85" style="width:80px;" oninput="updateImageScaleUI()">
+                                                    <span class="small">%</span>
+                                                    <span class="small text-muted" id="imageScaleWidthPreview"></span>
+                                                </div>
+                                            </div>
+                                            <div class="form-check mt-2" id="imageScaleAnswersWrap" style="display:none;">
+                                                <input type="checkbox" class="form-check-input" id="imageScaleAnswers" name="image_scale_answers">
+                                                <label class="form-check-label small" for="imageScaleAnswers">{{ t('Also scale Answer / Solution images') }}</label>
+                                                <small class="text-muted d-block">{{ t('Off by default so small answer images (such as MC letter images) are not stretched across the page.') }}</small>
+                                            </div>
+                                            <small class="text-muted d-block mt-1">{{ t('Printable width is 18.46 cm (A4 minus margins). A tall image is shrunk so it still fits on one page.') }}</small>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1061,6 +1084,20 @@ function restoreGenerationOptions(opts) {
         }
     }
 
+    // Image width (absent in older presets / files = original size)
+    {
+        const modeEl = document.getElementById('imageScaleMode');
+        if (modeEl) modeEl.value = IMAGE_SCALE_MODES.includes(opts.image_scale_mode) ? opts.image_scale_mode : 'auto';
+        const pctEl = document.getElementById('imageScalePct');
+        if (pctEl) {
+            const pct = parseInt(opts.image_scale_pct, 10);
+            pctEl.value = Number.isFinite(pct) ? Math.max(10, Math.min(100, pct)) : 85;
+        }
+        const ansEl = document.getElementById('imageScaleAnswers');
+        if (ansEl) ansEl.checked = (opts.image_scale_answers === 'on' || opts.image_scale_answers === true);
+        updateImageScaleUI();
+    }
+
     // output_format on stored presets is now obsolete — generation always
     // produces DOCX. Old presets are silently ignored.
     
@@ -1370,6 +1407,32 @@ function renderFormatPriorityChips() {
 // Initial render on page load.
 document.addEventListener('DOMContentLoaded', renderFormatPriorityChips);
 
+// ===================== Image width (IMG assets) =====================
+// Mirrors generator._normalize_image_scale (modes auto / full / custom, 10–100 %).
+const IMAGE_SCALE_PRINTABLE_WIDTH_CM = 18.46;
+const IMAGE_SCALE_MODES = ['auto', 'full', 'custom'];
+
+function readImageScalePct() {
+    const n = parseInt(document.getElementById('imageScalePct')?.value || '85', 10);
+    if (!Number.isFinite(n)) return 85;
+    return Math.max(10, Math.min(100, n));
+}
+
+function updateImageScaleUI() {
+    const mode = document.getElementById('imageScaleMode')?.value || 'auto';
+    const customWrap = document.getElementById('imageScaleCustomWrap');
+    const answersWrap = document.getElementById('imageScaleAnswersWrap');
+    if (customWrap) customWrap.style.display = mode === 'custom' ? '' : 'none';
+    if (answersWrap) answersWrap.style.display = mode === 'auto' ? 'none' : '';
+    const preview = document.getElementById('imageScaleWidthPreview');
+    if (preview) {
+        const cm = (IMAGE_SCALE_PRINTABLE_WIDTH_CM * readImageScalePct() / 100).toFixed(1);
+        preview.textContent = OQB.t('≈ {cm} cm wide', {cm: cm});
+    }
+    syncAdvancedOptionSummaries();
+}
+document.addEventListener('DOMContentLoaded', updateImageScaleUI);
+
 // ===================== Version Priority drag widget =====================
 // Reorderable list of versions (EN/CH/BI/ENO/CHO). Highest priority on top.
 // Backed by the hidden #versionPriority input. Helper lives in base.html.
@@ -1412,6 +1475,9 @@ function getCurrentGenerationOptions() {
         version_priority: readVersionPriority().join(','),
         answer_preference: document.getElementById('answerPreference')?.value || 'image_first',
         format_priority: readFormatPriority().join(','),
+        image_scale_mode: document.getElementById('imageScaleMode')?.value || 'auto',
+        image_scale_pct: readImageScalePct(),
+        image_scale_answers: getCheckedValue('imageScaleAnswers'),
         show_qid: getCheckedValue('showQid'),
         show_qid_answer: getCheckedValue('showQidAnswer'),
         show_correct_pct: getCheckedValue('showCorrectPct'),
@@ -1735,7 +1801,8 @@ function syncAdvancedOptionSummaries({openCustomized = false} = {}) {
     const currentFormats = readFormatPriority().join(',');
     const assetCount =
         (currentVersions !== defaultVersions ? 1 : 0) +
-        (currentFormats !== 'IMG,MD,DOC' ? 1 : 0);
+        (currentFormats !== 'IMG,MD,DOC' ? 1 : 0) +
+        ((document.getElementById('imageScaleMode')?.value || 'auto') !== 'auto' ? 1 : 0);
 
     const structureIds = [
         'infoTopic', 'infoSubtopic', 'infoChapter', 'infoSubchapter',

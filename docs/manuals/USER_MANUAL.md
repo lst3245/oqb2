@@ -303,7 +303,7 @@ The **Selected Questions** panel on the right is what this paper will include. D
 ### Generation Options
 
 The page shows the most common choices first: file name, content/answers, numbering/headings, compact MC keys (when applicable), and question order. Less-common controls are grouped under **Advanced options**:
-- **Asset selection** — version and format priority
+- **Asset selection** — version and format priority, image width
 - **Document structure** — info lines, section headings, split-to-ZIP, and cross-topic notation
 - **Spacing and pagination** — MC/CQ spacing, keep-together, and answer/solution spacing
 
@@ -355,6 +355,14 @@ Either way, the first click builds the PDF using Microsoft Word on the server (e
 When a question has both an image (IMG), a Markdown (MD), and a Word document (DOC) for the same slot, this widget controls which format wins. Drag the chips to reorder. Default is `IMG → MD → DOC`.
 
 - For Word-document-heavy questions where MathType / embedded objects matter, move **DOC** to the top.
+
+#### Image width
+Under Asset selection, **Image width (IMG assets)** sets how wide question images are printed. The printable width of the page is 18.46 cm (A4 minus the margins).
+- **Original size** (default): the image keeps its own size, and only an image wider than 6 in (15.24 cm) is shrunk. This is how papers were always generated.
+- **Full page width**: every question image is stretched or shrunk to the full printable width. Useful when crops are narrower than the page (for example many ICT crops).
+- **Custom width**: a percentage of the printable width (10–100 %, default 85 %); the page shows the resulting width in cm.
+
+With Full or Custom, answer and solution images keep their original size unless you tick **Also scale Answer / Solution images** (left off so small answer images such as MC letter images are not blown up). A very tall image is shrunk so it still fits on one page. Presets and regenerated files keep the choice. Markdown and Word-document questions are not affected.
 
 #### Version Priority
 A drag-to-reorder list of all versions: **EN** (English), **CH** (Chinese), **BI** (Bilingual), **ENO** (English Official), **CHO** (Chinese Official). For each question, generation uses the highest-priority version available (then the best format within it). Drag — or use the up/down arrows — to reorder; the top wins. ENO/CHO (low-quality official public-exam scans) sit last by default.

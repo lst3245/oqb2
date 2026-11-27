@@ -843,6 +843,7 @@ def create_document():
     )
     answer_preference = request.form.get('answer_preference', 'image_first')
     format_priority = _parse_format_priority(request.form.get('format_priority', ''))
+    image_scale = _normalize_image_scale(form=request.form)
     # Language of headings / info lines / answers title; `auto` follows the
     # top version (i18n.doc_lang). Unknown values fall back to auto.
     heading_lang = request.form.get('heading_lang', 'auto')
@@ -915,6 +916,9 @@ def create_document():
         'heading_lang': heading_lang,
         'answer_preference': answer_preference,
         'format_priority': ','.join(format_priority),
+        'image_scale_mode': image_scale['mode'],
+        'image_scale_pct': image_scale['pct'],
+        'image_scale_answers': image_scale['scale_answers'],
         'output_format': output_format,
         'question_ids': question_ids,
     }
@@ -989,7 +993,8 @@ def create_document():
         kwargs={'number_topics': number_topics, 'type_suffix': type_suffix,
                 'number_pad_topic': number_pad_topic,
                 'number_pad_subtopic': number_pad_subtopic,
-                'heading_lang': heading_lang},
+                'heading_lang': heading_lang,
+                'image_scale': image_scale},
     )
     thread.daemon = True
     thread.start()
@@ -1008,7 +1013,7 @@ def _generate_in_background(app, gen_file_id, question_ids, sort_mode, sort_conf
                             hierarchy_mode=HIERARCHY_MODE_SELECTED,
                             number_topics=False, type_suffix=False,
                             number_pad_topic=True, number_pad_subtopic=False,
-                            heading_lang='auto'):
+                            heading_lang='auto', image_scale=None):
     """Background thread function to generate the Word document(s) (and PDF)"""
     format_priority = format_priority or list(_DEFAULT_FORMAT_PRIORITY)
     output_format = (output_format or 'DOCX').upper()
@@ -1108,6 +1113,7 @@ def _generate_in_background(app, gen_file_id, question_ids, sort_mode, sort_conf
                             mc_answer_key_options=mc_answer_key_options,
                             hierarchy_mode=hierarchy_mode,
                             label_opts=label_opts,
+                            image_scale=image_scale,
                         )
 
                         safe_label = _sanitize_filename(group_label)
@@ -1156,6 +1162,7 @@ def _generate_in_background(app, gen_file_id, question_ids, sort_mode, sort_conf
                     mc_answer_key_options=mc_answer_key_options,
                     hierarchy_mode=hierarchy_mode,
                     label_opts=label_opts,
+                    image_scale=image_scale,
                 )
 
                 # If we'll need Word for either DOC merging or PDF export, write
@@ -2183,6 +2190,59 @@ def _add_section_heading(doc, question, prev_key, section_fields, keep_together=
 
 
 _DPI = 96  # assumed screen DPI for image size conversion
+_AUTO_IMAGE_MAX_WIDTH_IN = 6.0
+
+PRINTABLE_HEIGHT_CM = 27.16  # A4 height minus the document's two 1.27 cm margins
+IMAGE_SCALE_MODES = ('auto', 'full', 'custom')
+DEFAULT_IMAGE_SCALE_PCT = 85
+IMAGE_SCALE_PCT_MIN = 10
+IMAGE_SCALE_PCT_MAX = 100
+
+
+def _truthy(value):
+    return value is True or (isinstance(value, str) and value.strip().lower() in ('on', 'true', '1', 'yes'))
+
+
+def _normalize_image_scale(config=None, form=None):
+    """IMG width settings ``{'mode', 'pct', 'scale_answers'}`` from a saved /
+    direct dict (``mode`` / ``pct`` / ``scale_answers`` or the stored
+    ``image_scale_*`` keys) or a request form. Missing or unknown = ``auto``."""
+    src = form if form is not None else (config or {})
+    if not hasattr(src, 'get'):
+        src = {}
+
+    def pick(*keys):
+        for key in keys:
+            value = src.get(key)
+            if value is not None:
+                return value
+        return None
+
+    mode = str(pick('mode', 'image_scale_mode') or 'auto').strip().lower()
+    if mode not in IMAGE_SCALE_MODES:
+        mode = 'auto'
+    try:
+        pct = int(float(pick('pct', 'image_scale_pct')))
+    except (TypeError, ValueError):
+        pct = DEFAULT_IMAGE_SCALE_PCT
+    pct = max(IMAGE_SCALE_PCT_MIN, min(IMAGE_SCALE_PCT_MAX, pct))
+    scale_answers = _truthy(pick('scale_answers', 'image_scale_answers'))
+    return {'mode': mode, 'pct': pct, 'scale_answers': scale_answers}
+
+
+def _compute_image_width(img_width, img_height, asset_type, image_scale=None):
+    """Picture width for ``doc.add_picture``. ``auto`` (and ANS / SOL unless
+    ``scale_answers``) keeps the 96-DPI size capped at 6 in; ``full`` /
+    ``custom`` take that share of the printable width, shrunk so the height
+    still fits one page."""
+    scale = _normalize_image_scale(image_scale)
+    if scale['mode'] == 'auto' or (asset_type != 'QUE' and not scale['scale_answers']):
+        return Inches(min(_AUTO_IMAGE_MAX_WIDTH_IN, img_width / _DPI))
+    pct = 100 if scale['mode'] == 'full' else scale['pct']
+    target_cm = PRINTABLE_WIDTH_CM * pct / 100.0
+    if img_width > 0 and img_height > 0:
+        target_cm = min(target_cm, PRINTABLE_HEIGHT_CM * img_width / img_height)
+    return Cm(target_cm)
 
 
 # Default format priority for picking which asset to render when a question
@@ -2352,7 +2412,7 @@ def _append_md_via_pandoc(master_doc, md_abs_path):
         Composer(master_doc).append(fragment)
 
 
-def create_word_document(questions, answer_config, spacing_config, show_qid, show_qid_answer, version_priority=None, show_correct_pct=False, answer_preference='image_first', show_seq_no=False, seq_start=1, show_page_no=False, keep_together=False, info_fields=None, section_fields=None, apply_spacing_to_ans=False, denote_cross_topic=False, format_priority=None, mc_answer_key_options=None, hierarchy_mode=HIERARCHY_MODE_SELECTED, label_opts=None):
+def create_word_document(questions, answer_config, spacing_config, show_qid, show_qid_answer, version_priority=None, show_correct_pct=False, answer_preference='image_first', show_seq_no=False, seq_start=1, show_page_no=False, keep_together=False, info_fields=None, section_fields=None, apply_spacing_to_ans=False, denote_cross_topic=False, format_priority=None, mc_answer_key_options=None, hierarchy_mode=HIERARCHY_MODE_SELECTED, label_opts=None, image_scale=None):
     """
     Create Word document with questions.
 
@@ -2404,9 +2464,12 @@ def create_word_document(questions, answer_config, spacing_config, show_qid, sho
         label_opts: ``{'numbering': {...} | None, 'type_suffix': bool,
             'lang': 'en'|'zh'|'both'}`` for section headings, the info line
             and the answers title (see `_format_section_label`, `i18n.doc_lang`).
+        image_scale: IMG width settings ``{'mode': auto|full|custom, 'pct',
+            'scale_answers'}`` (see `_normalize_image_scale`); None = ``auto``.
     """
     label_opts = label_opts or {}
     label_lang = label_opts.get('lang') or 'en'
+    image_scale = _normalize_image_scale(image_scale)
     if not format_priority:
         format_priority = list(_DEFAULT_FORMAT_PRIORITY)
     # Normalise version_priority into a full ordered list (accepts list, comma
@@ -2505,7 +2568,7 @@ def create_word_document(questions, answer_config, spacing_config, show_qid, sho
             seq_no=seq_no, keep_together=keep_together,
             denote_cross_topic=denote_cross_topic,
             format_priority=format_priority, doc_insertions=doc_insertions,
-            label_lang=label_lang,
+            label_lang=label_lang, image_scale=image_scale,
         )
 
     heading_suffix_by_entry = {}
@@ -2551,6 +2614,7 @@ def create_word_document(questions, answer_config, spacing_config, show_qid, sho
                     show_correct_pct, seq_no=entry_seq, info_fields={},
                     keep_together=keep_together, denote_cross_topic=False,
                     format_priority=format_priority, doc_insertions=doc_insertions,
+                    image_scale=image_scale,
                 )
                 last_had_page_break = add_after_spacing(doc, stem_spacing)
                 continue
@@ -2571,7 +2635,7 @@ def create_word_document(questions, answer_config, spacing_config, show_qid, sho
                 show_correct_pct, seq_no=entry_seq, info_fields=info_fields,
                 keep_together=keep_together, denote_cross_topic=denote_cross_topic,
                 format_priority=format_priority, doc_insertions=doc_insertions,
-                label_lang=label_lang,
+                label_lang=label_lang, image_scale=image_scale,
             )
             if with_inline_answer:
                 atype = answer_type_for(question)
@@ -2675,7 +2739,7 @@ def create_word_document(questions, answer_config, spacing_config, show_qid, sho
 
     return doc, doc_insertions
 
-def add_question_content_to_doc(doc, question, asset_type, show_qid, source_path, version_priority=None, show_correct_pct=False, answer_preference='image_first', seq_no=None, info_fields=None, keep_together=False, denote_cross_topic=False, format_priority=None, doc_insertions=None, label_lang='en'):
+def add_question_content_to_doc(doc, question, asset_type, show_qid, source_path, version_priority=None, show_correct_pct=False, answer_preference='image_first', seq_no=None, info_fields=None, keep_together=False, denote_cross_topic=False, format_priority=None, doc_insertions=None, label_lang='en', image_scale=None):
     """
     Add a question (or answer/solution) content to the document.
     Spacing is handled separately by add_before_spacing and add_after_spacing.
@@ -2700,6 +2764,8 @@ def add_question_content_to_doc(doc, question, asset_type, show_qid, source_path
                         to an italic placeholder line.
         label_lang: resolved heading language (en / zh / both) for the info
                     line and the Cross Topic note.
+        image_scale: IMG width settings (see `_normalize_image_scale`);
+                     None = ``auto``.
     """
     if info_fields is None:
         info_fields = {}
@@ -2854,21 +2920,10 @@ def add_question_content_to_doc(doc, question, asset_type, show_qid, source_path
         if asset.file_format == 'IMG':
             try:
                 # Open image to get dimensions
-                img = Image.open(file_path)
-                img_width, img_height = img.size
-
-                # Calculate size for document
-                # Max width: 6 inches (to fit in A4 with margins)
-                max_width_inches = 6.0
-                max_width_pixels = max_width_inches * _DPI
-
-                if img_width > max_width_pixels:
-                    doc_width_inches = max_width_inches
-                else:
-                    doc_width_inches = img_width / _DPI
-
-                # Add picture
-                doc.add_picture(file_path, width=Inches(doc_width_inches))
+                with Image.open(file_path) as img:
+                    img_width, img_height = img.size
+                doc.add_picture(file_path, width=_compute_image_width(
+                    img_width, img_height, asset_type, image_scale))
 
             except Exception as e:
                 para = doc.add_paragraph(style='OQB Body Text')

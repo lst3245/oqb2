@@ -97,6 +97,20 @@ class GenerationOptionsTemplateTests(unittest.TestCase):
             self.assertIn(f"{name}: document.getElementById('{el_id}')", self.template)
         self.assertIn('<option value="ruled">{{ t(\'Answer lines\') }}</option>', self.template)
 
+    def test_image_scale_controls_exist(self):
+        self.assertIn('id="imageScaleMode" name="image_scale_mode"', self.template)
+        for value in ('auto', 'full', 'custom'):
+            self.assertIn(f'<option value="{value}"', self.template)
+        self.assertIn('id="imageScalePct" name="image_scale_pct"', self.template)
+        self.assertIn('id="imageScaleAnswers" name="image_scale_answers"', self.template)
+        self.assertIn("image_scale_mode: document.getElementById('imageScaleMode')", self.template)
+        self.assertIn('image_scale_pct: readImageScalePct()', self.template)
+        self.assertIn("image_scale_answers: getCheckedValue('imageScaleAnswers')", self.template)
+        self.assertIn('opts.image_scale_mode', self.template)
+        self.assertIn('opts.image_scale_answers', self.template)
+        # The custom-width row hides via a plain wrapper: d-flex would beat display:none.
+        self.assertIn('<div id="imageScaleCustomWrap" style="display:none;">', self.template)
+
     def test_hierarchy_mode_control_exists(self):
         self.assertIn('id="hierarchyMode"', self.template)
         self.assertIn('name="hierarchy_mode"', self.template)

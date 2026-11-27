@@ -17,6 +17,7 @@
 | `app/user.py` | `_get_or_create_default_section` (new files land in the owner's default My Files section), `_user_can_view_file` (PDF route permission). |
 | `app/ai_prompts.py` | `normalize_inline_math` used by `_preprocess_md_for_pandoc`. |
 | `tests/test_generator_labels.py` | Section labels: numbering, MC / CQ suffix, heading language (`en` / `zh` / `both`, `Unknown` / `Uncategorized` words), grouping by id, CJK-safe filenames. |
+| `tests/test_generator_image_scale.py` | IMG width: `_normalize_image_scale` parsing / clamping, `_compute_image_width` per mode and asset type, tall-image clamp, real `add_picture` width, `create_word_document` passing `image_scale` to every content call. |
 | `tests/test_generator_answers.py` | Answer config normalisation (incl. legacy modes), `_pick_answer_source` fallback, per-type inline / end rendering with stubs (no live DB). |
 
 ## Tables
@@ -142,6 +143,9 @@ Form defaults: MC and CQ both `lines/0` before, `lines/1` after (CQ used to defa
 | `version_priority` | csv | `EN,CH,BI,ENO,CHO`; legacy `preferred_language` accepted on input and converted by `parse_version_priority()`. The form starts from `OQB_DEFAULT_VERSION_PRIORITY` (the device's **Paper language** order, [i18n.md](i18n.md)) unless a preset or regenerate options set it; the viewer starts from the same default |
 | `answer_preference` | `image_first` / `text_first` | `image_first` |
 | `format_priority` | csv | `IMG,MD,DOC`; parsed by `_parse_format_priority()` |
+| `image_scale_mode` | `auto` / `full` / `custom` | `auto` (also when absent / unknown). IMG width: original size capped at 6 in / full printable width / `image_scale_pct` % of it (see Rendering by format) |
+| `image_scale_pct` | int 10–100 | 85; used only with `custom` |
+| `image_scale_answers` | bool | False. With `full` / `custom`, also scale ANS / SOL images (off so small MC letter images are not stretched) |
 | `output_format` | string | always `DOCX` (see above) |
 | `show_qid`, `show_qid_answer`, `show_correct_pct` (`QID [75%]`) | bool | heading printed **once per whole question** (`_assign_headings`), never repeated on parts |
 | `show_seq_no` | bool | checked on a new form; regen/presets restore the saved value |
@@ -173,7 +177,7 @@ Every answer slot goes through `_pick_answer_source(question, primary, fallback_
 
 ### Rendering by format
 
-- `IMG` → `doc.add_picture()`; width = min(6 in, `px / _DPI`) with `_DPI = 96`.
+- `IMG` → `doc.add_picture()`; width from `_compute_image_width(px_w, px_h, asset_type, image_scale)`. `auto` (default, and ANS / SOL unless `scale_answers`) = min(6 in, `px / _DPI`) with `_DPI = 96`, the old behaviour. `full` = `PRINTABLE_WIDTH_CM` (18.46 cm); `custom` = `pct` % of it. Both are then clamped so the height stays within `PRINTABLE_HEIGHT_CM` (27.16 cm), aspect ratio kept. Settings parse only through `_normalize_image_scale` (form, stored `image_scale_*` keys, or `{mode, pct, scale_answers}`; unknown = `auto`), once in `create_document` and again in `create_word_document`, then reach every `add_question_content_to_doc` call as `image_scale`. The JS mirror is `updateImageScaleUI` / `readImageScalePct` in `generate.html`.
 - `MD` → `_append_md_via_pandoc(doc, path)`: `_preprocess_md_for_pandoc` (collapse blank lines inside `$$` blocks, `normalize_inline_math`) → `pandoc --from=markdown+tex_math_dollars+tex_math_double_backslash-implicit_figures --to=docx` → `docxcompose.Composer(doc).append(fragment)`. Binary from `PANDOC_PATH` (default `pandoc`), with Windows install-path fallbacks in `_resolve_pandoc_binary`. Errors fall through to an italic placeholder; generation does not fail.
 - `DOC` → if `doc_insertions is not None and word_com.IS_AVAILABLE`, emit a marker paragraph `__OQB_DOC_INSERT_<uuid>__` and record `doc_insertions[marker] = abs_path`; otherwise italic `[Word document: ...]`. The post-save Word step (`merge_doc_into_master`) finds each marker, deletes it and `Selection.InsertFile`s a section-property-stripped copy (`sanitize_docx_for_insertion`) so the master's A4 + margins + page numbers win. Format details: [doc-format.md](doc-format.md); decision: [ADR-003](../decisions/ADR-003-word-com-for-doc-merge-and-pdf.md).
 
