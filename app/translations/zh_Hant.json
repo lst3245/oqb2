@@ -4708,5 +4708,8 @@
   "{n} sections": "{n} 個部分",
   "{n} subchapters": "{n} 個子章節",
   "{n} subtopics": "{n} 個子課題",
-  "{n} topics": "{n} 個課題"
+  "{n} topics": "{n} 個課題",
+  "Clean reading view": "簡潔閱讀模式",
+  "Clean reading view (hide part tags and empty notes)": "簡潔閱讀模式（隱藏分題標籤及空白提示）",
+  "Clean view": "簡潔模式"
 }

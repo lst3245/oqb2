@@ -201,13 +201,49 @@
     .hierarchy-group.is-whole .qsheet-row--whole-only { display: grid; }
     .hierarchy-group.is-collapsed.qsheet--no-stem-row:not(.is-whole) .qsheet-head { border-bottom: 0; }
 
+    /* Clean reading view (all screen widths): hide rails/tags and empty placeholder rows
+       so multi-part questions flow like a continuous exam page. */
+    #questionList.clean-reading-view .qsheet-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #questionList.clean-reading-view .qsheet-rail {
+        display: none !important;
+    }
+    #questionList.clean-reading-view .qsheet-paper--empty,
+    #questionList.clean-reading-view .hierarchy-children > .qsheet-row:has(> .qsheet-paper--empty) {
+        display: none !important;
+    }
+    #questionList.clean-reading-view .hierarchy-children > .qsheet-row {
+        border-top: 0;
+    }
+    #questionList.clean-reading-view .hierarchy-children > .qsheet-row > .qsheet-paper,
+    #questionList.clean-reading-view .qsheet-stem-row > .qsheet-paper {
+        padding: .18rem .85rem;
+    }
+    #questionList.clean-reading-view .hierarchy-children > .qsheet-row > .qsheet-paper > .qsheet-zoom,
+    #questionList.clean-reading-view .qsheet-stem-row > .qsheet-paper > .qsheet-zoom {
+        display: none;
+    }
+
     @media (max-width: 767.98px) {
         .qsheet-row { grid-template-columns: minmax(0, 1fr); }
         .qsheet-paper { padding: .3rem 1.9rem .3rem .5rem; }
         .qsheet-zoom { right: .2rem; opacity: .85; }
         .qsheet-rail { border-left: 0; border-top: 1px solid var(--qs-line); }
+        /* For parts & intermediate stems on mobile, place each part's checkbox/actions/tags
+           header ABOVE its question image so it clearly introduces that part. */
+        .hierarchy-children > .qsheet-row { border-top: 2px solid #d5dce3; }
+        .hierarchy-children > .qsheet-row > .qsheet-rail {
+            order: -1;
+            border-top: 0;
+            border-bottom: 1px dashed var(--qs-cut);
+        }
         .qsheet-stem-row > .qsheet-rail { display: none; }
         .hierarchy-group.is-whole .qsheet-stem-row > .qsheet-rail { display: block; }
+        #questionList.clean-reading-view .hierarchy-children > .qsheet-row > .qsheet-paper,
+        #questionList.clean-reading-view .qsheet-stem-row > .qsheet-paper {
+            padding: .14rem .45rem;
+        }
     }
     @media (max-width: 575.98px) { .qact-label { display: none; } }
     @media (hover: none) { .qsheet-zoom { opacity: .85; } }
@@ -866,20 +902,32 @@
                             <i class="bi bi-flag"></i><span class="btn-text">{{ t('Report') }}</span>
                         </button>
                         {% endif %}
-                        <!-- View Settings Dropdown -->
-                        <div class="dropdown">
-                            <button class="btn btn-sm qbtn-tool dropdown-toggle" type="button"
-                                    id="viewSettingsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
-                                    title="{{ t('View') }}">
-                                <i class="bi bi-eye"></i><span class="btn-text">{{ t('View') }}</span>
+                        <div class="qheader-view-group d-inline-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm qbtn-tool qbtn-secondary" id="cleanReadingViewBtn"
+                                    onclick="toggleCleanReadingView()"
+                                    title="{{ t('Clean reading view (hide part tags and empty notes)') }}"
+                                    aria-label="{{ t('Clean reading view') }}"
+                                    aria-pressed="false">
+                                <i class="bi bi-book" aria-hidden="true"></i><span class="btn-text">{{ t('Clean view') }}</span>
                             </button>
-                            <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 220px; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overflow-x: hidden;">
-                                <!-- Show Selected Only -->
-                                <div class="dropdown-header">{{ t('Display Filter') }}</div>
-                                <div class="form-check form-switch mb-2" style="padding-left: 2.5em;">
-                                    <input class="form-check-input" type="checkbox" role="switch" id="showSelectedOnly" onchange="toggleShowSelectedOnly()">
-                                    <label class="form-check-label" for="showSelectedOnly">{{ t('Show Selected Only') }}</label>
-                                </div>
+                            <!-- View Settings Dropdown -->
+                            <div class="dropdown">
+                                <button class="btn btn-sm qbtn-tool dropdown-toggle" type="button"
+                                        id="viewSettingsBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                                        title="{{ t('View') }}">
+                                    <i class="bi bi-eye"></i><span class="btn-text">{{ t('View') }}</span>
+                                </button>
+                                <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 220px; max-height: 80vh; max-height: 80dvh; overflow-y: auto; overflow-x: hidden;">
+                                    <!-- Show Selected Only -->
+                                    <div class="dropdown-header">{{ t('Display Filter') }}</div>
+                                    <div class="form-check form-switch mb-2" style="padding-left: 2.5em;">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="showSelectedOnly" onchange="toggleShowSelectedOnly()">
+                                        <label class="form-check-label" for="showSelectedOnly">{{ t('Show Selected Only') }}</label>
+                                    </div>
+                                    <div class="form-check form-switch mb-2" style="padding-left: 2.5em;">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="cleanReadingViewSwitch" onchange="setCleanReadingView(this.checked)">
+                                        <label class="form-check-label" for="cleanReadingViewSwitch">{{ t('Clean reading view') }}</label>
+                                    </div>
                                 <div class="dropdown-divider"></div>
                                 <!-- Page Size -->
                                 <div class="dropdown-header">{{ t('Questions Per Page') }}</div>
@@ -936,6 +984,7 @@
                                     <small class="text-muted d-block mt-1">{{ t('Drag to reorder · top wins') }}</small>
                                 </div>
                             </div>
+                        </div>
                         </div>
                     </div>
                     </div>
@@ -1789,6 +1838,7 @@ const STORAGE_KEYS = {
     VERSION_PRIORITY: 'oqb_versionPriority',  // comma list, highest priority first
     PAGE_SIZE: 'oqb_pageSize',
     SHOW_SELECTED_ONLY: 'oqb_showSelectedOnly',
+    CLEAN_READING_VIEW: 'oqb_cleanReadingView',
     SHOW_HIDDEN_SUBTOPICS: 'oqb_showHiddenSubtopics',
     SHOW_HIDDEN_SUBCHAPTERS: 'oqb_showHiddenSubchapters',
     CURRENT_PAGE: 'oqb_currentPage',
@@ -1931,16 +1981,22 @@ function saveViewSettings() {
     localStorage.setItem(STORAGE_KEYS.VIEW_SETTINGS, JSON.stringify(settings));
 }
 
-// Re-apply view settings after HTMX content swap
+// Re-apply view settings after HTMX content swap (and after fetch-based page loads)
 // IMPORTANT: filter changes must NEVER mutate selection membership. We only
 // re-render checkbox state and reorder visible-first; we do NOT prune.
+function onQuestionListRendered(target) {
+    if (!target) return;
+    applyViewSettings();
+    seedSelectionUnits();
+    initializeSelectionState();
+    applyShowSelectedOnly();
+    oqbFitSheetImages(target);
+    maybeRestoreReadingAnchor();
+}
+
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'questionList') {
-        applyViewSettings();
-        seedSelectionUnits();
-        initializeSelectionState();
-        applyShowSelectedOnly();
-        oqbFitSheetImages(event.detail.target);
+        onQuestionListRendered(event.detail.target);
     }
 });
 
@@ -2345,6 +2401,346 @@ function initShowSelectedOnly() {
     applyShowSelectedOnly();
 }
 
+// ============== CLEAN READING VIEW & READING ANCHOR ==============
+// Questions are fetched asynchronously via HTMX and contain lazy-loaded images,
+// so native browser scroll restoration lands on the wrong place after a refresh.
+// Track the visible question element (head or non-empty paper) in sessionStorage
+// and pin it across layout shifts both on page refresh and when toggling Clean
+// reading view (whose hidden rails change vertical height dramatically).
+const READING_ANCHOR_SESSION_KEY = 'oqb_readingAnchor';
+let pendingRestoreAnchor = null;
+let isInitialRestoreLoad = false;
+let anchorPinCleanup = null;
+let saveAnchorTimer = null;
+
+if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+    history.scrollRestoration = 'manual';
+}
+
+function getQuestionViewportTopY() {
+    const nav = document.querySelector('nav.navbar');
+    const navBottom = nav ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
+    const header = document.querySelector('.sticky-question-header');
+    if (header) {
+        const hRect = header.getBoundingClientRect();
+        // When scrolled into the list, .sticky-question-header sticks right below the navbar.
+        // Computing its stuck bottom from CSS `top` + height keeps the baseline identical
+        // even before scrolling down (e.g. during initial refresh restoration on mobile).
+        const stickyTop = parseFloat(getComputedStyle(header).top);
+        const stuckBottom = (Number.isFinite(stickyTop) ? stickyTop : navBottom) + hRect.height;
+        const activeBottom = (hRect.bottom > 0 && hRect.bottom < window.innerHeight * 0.5)
+            ? hRect.bottom
+            : stuckBottom;
+        return Math.max(navBottom, activeBottom) + 8;
+    }
+    return navBottom + 8;
+}
+
+function describeAnchorElement(el) {
+    if (!el) return null;
+    const card = el.closest('[data-question-id]');
+    if (!card) return null;
+    const sheet = el.closest('.qsheet');
+    const sheetCard = sheet
+        ? (sheet.matches('[data-question-id]') ? sheet : sheet.querySelector(':scope > .stem-header-card[data-question-id]'))
+        : card;
+    const part = el.classList.contains('qsheet-head') ? 'head' : 'paper';
+    return {
+        rowId: String(card.dataset.questionId || ''),
+        sheetId: String((sheetCard && sheetCard.dataset.questionId) || card.dataset.questionId || ''),
+        part
+    };
+}
+
+function captureReadingAnchor() {
+    const list = document.getElementById('questionList');
+    if (!list) return null;
+    const topY = getQuestionViewportTopY();
+    const listRect = list.getBoundingClientRect();
+    // User is above the question list (e.g. viewing filters on mobile) — don't anchor.
+    if (listRect.top > topY + 40) return null;
+
+    // Pick the first visible element that stays visible in BOTH normal & clean view.
+    const candidates = list.querySelectorAll('.qsheet-head, .qsheet-paper:not(.qsheet-paper--empty)');
+    let chosen = null;
+    let chosenRect = null;
+    for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        if (rect.bottom > topY + 4) {
+            chosen = el;
+            chosenRect = rect;
+            break;
+        }
+    }
+    if (!chosen || !chosenRect) return null;
+    const desc = describeAnchorElement(chosen);
+    if (!desc || !desc.rowId) return null;
+    return {
+        el: chosen,
+        rowId: desc.rowId,
+        sheetId: desc.sheetId,
+        part: desc.part,
+        beforeTop: chosenRect.top,
+        offset: Math.max(-400, Math.min(400, Math.round(chosenRect.top - topY))),
+        topY
+    };
+}
+
+function resolveReadingAnchor(anchor) {
+    const list = document.getElementById('questionList');
+    if (!list || !anchor) return null;
+    const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape)
+        ? CSS.escape(String(v))
+        : String(v).replace(/["\\]/g, '\\$&');
+    const findVisible = (selector) => {
+        const el = list.querySelector(selector);
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        return (rect.width > 0 || rect.height > 0) ? el : null;
+    };
+    const rowId = anchor.rowId ? esc(anchor.rowId) : '';
+    const sheetId = anchor.sheetId ? esc(anchor.sheetId) : '';
+    if (rowId) {
+        if (anchor.part === 'head') {
+            const head = findVisible(`[data-question-id="${rowId}"] > .qsheet-head`);
+            if (head) return head;
+        } else if (anchor.part === 'paper') {
+            const paper = findVisible(`[data-question-id="${rowId}"] > .qsheet-paper:not(.qsheet-paper--empty)`)
+                || findVisible(`[data-question-id="${rowId}"] > .qsheet-row > .qsheet-paper:not(.qsheet-paper--empty)`);
+            if (paper) return paper;
+        }
+        const rowFallback = findVisible(`[data-question-id="${rowId}"]`);
+        if (rowFallback) return rowFallback;
+    }
+    if (sheetId) {
+        return findVisible(`[data-question-id="${sheetId}"] > .qsheet-head`)
+            || findVisible(`[data-question-id="${sheetId}"]`);
+    }
+    return null;
+}
+
+function saveReadingAnchorNow() {
+    if (pendingRestoreAnchor || anchorPinCleanup) return;
+    try {
+        const list = document.getElementById('questionList');
+        if (!list || !list.querySelector('.qsheet')) return;
+        const anchor = captureReadingAnchor();
+        if (!anchor) {
+            if (window.scrollY < 40) {
+                sessionStorage.removeItem(READING_ANCHOR_SESSION_KEY);
+            }
+            return;
+        }
+        const payload = {
+            rowId: anchor.rowId,
+            sheetId: anchor.sheetId,
+            part: anchor.part,
+            offset: anchor.offset,
+            page: localStorage.getItem(STORAGE_KEYS.CURRENT_PAGE) || '1',
+            subject: document.getElementById('subjectSelect')?.value || '',
+            ts: Date.now()
+        };
+        sessionStorage.setItem(READING_ANCHOR_SESSION_KEY, JSON.stringify(payload));
+    } catch (e) {
+        // Ignore storage quota/privacy errors
+    }
+}
+
+function saveReadingAnchorDebounced() {
+    if (pendingRestoreAnchor || anchorPinCleanup) return;
+    if (saveAnchorTimer) clearTimeout(saveAnchorTimer);
+    saveAnchorTimer = setTimeout(saveReadingAnchorNow, 150);
+}
+
+function loadSavedReadingAnchor() {
+    try {
+        const raw = sessionStorage.getItem(READING_ANCHOR_SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || (!parsed.rowId && !parsed.sheetId)) return null;
+        return parsed;
+    } catch (e) {
+        return null;
+    }
+}
+
+function clearReadingAnchor() {
+    pendingRestoreAnchor = null;
+    stopAnchorPinning();
+    try {
+        sessionStorage.removeItem(READING_ANCHOR_SESSION_KEY);
+    } catch (e) {}
+}
+
+function stopAnchorPinning(skipSave) {
+    if (typeof anchorPinCleanup === 'function') {
+        const fn = anchorPinCleanup;
+        anchorPinCleanup = null;
+        fn(!!skipSave);
+    }
+}
+
+function pinAnchorElement(el, targetTop, opts) {
+    stopAnchorPinning(true);
+    const list = document.getElementById('questionList');
+    if (!el || !list || !el.isConnected) return;
+
+    const maxMs = (opts && opts.maxMs) || 3500;
+    const quietMs = (opts && opts.quietMs) || 1200;
+    let rafId = null;
+    let quietTimer = null;
+    let maxTimer = null;
+    let ro = null;
+
+    const alignNow = () => {
+        if (!el.isConnected) { stopAnchorPinning(); return; }
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return;
+        const delta = rect.top - targetTop;
+        if (Math.abs(delta) > 1) {
+            window.scrollBy({ top: delta, left: 0, behavior: 'instant' });
+        }
+    };
+
+    const scheduleAlign = () => {
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = null;
+            alignNow();
+        });
+        if (quietTimer) clearTimeout(quietTimer);
+        quietTimer = setTimeout(stopAnchorPinning, quietMs);
+    };
+
+    const onUserInput = (e) => {
+        if (e.type === 'pointerdown' && e.target && e.target.closest &&
+            e.target.closest('#cleanReadingViewBtn, #cleanReadingViewSwitch, label[for="cleanReadingViewSwitch"]')) {
+            return;
+        }
+        if (e.type === 'keydown') {
+            const scrollKeys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
+            if (!scrollKeys.includes(e.key)) return;
+        }
+        stopAnchorPinning();
+    };
+
+    const onLoadCapture = (e) => {
+        if (e.target && e.target.tagName === 'IMG') {
+            scheduleAlign();
+        }
+    };
+
+    alignNow();
+
+    if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(scheduleAlign);
+        ro.observe(list);
+    }
+    list.addEventListener('load', onLoadCapture, true);
+    window.addEventListener('wheel', onUserInput, { passive: true });
+    window.addEventListener('touchstart', onUserInput, { passive: true });
+    window.addEventListener('pointerdown', onUserInput, { passive: true });
+    window.addEventListener('keydown', onUserInput);
+
+    quietTimer = setTimeout(stopAnchorPinning, quietMs);
+    maxTimer = setTimeout(stopAnchorPinning, maxMs);
+
+    anchorPinCleanup = (skipSave) => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        if (quietTimer) clearTimeout(quietTimer);
+        if (maxTimer) clearTimeout(maxTimer);
+        if (ro) ro.disconnect();
+        list.removeEventListener('load', onLoadCapture, true);
+        window.removeEventListener('wheel', onUserInput);
+        window.removeEventListener('touchstart', onUserInput);
+        window.removeEventListener('pointerdown', onUserInput);
+        window.removeEventListener('keydown', onUserInput);
+        if (!skipSave) saveReadingAnchorNow();
+    };
+}
+
+function maybeRestoreReadingAnchor() {
+    isInitialRestoreLoad = false;
+    if (!pendingRestoreAnchor) return;
+    const anchor = pendingRestoreAnchor;
+    pendingRestoreAnchor = null;
+
+    const el = resolveReadingAnchor(anchor);
+    if (!el) return;
+
+    // Eager-load images in the target sheet and its immediate neighbours so the
+    // restored question paints immediately instead of waiting on lazy scroll.
+    const sheet = el.closest('.qsheet');
+    if (sheet) {
+        [sheet.previousElementSibling, sheet, sheet.nextElementSibling].forEach(node => {
+            if (!node) return;
+            node.querySelectorAll('img[loading="lazy"]').forEach(img => {
+                img.loading = 'eager';
+            });
+        });
+    }
+
+    const topY = getQuestionViewportTopY();
+    const offset = Number.isFinite(anchor.offset) ? anchor.offset : 0;
+    const targetTop = Math.max(0, Math.min(window.innerHeight - 60, topY + offset));
+    pinAnchorElement(el, targetTop, { maxMs: 5000, quietMs: 1500 });
+}
+
+window.addEventListener('scroll', saveReadingAnchorDebounced, { passive: true });
+window.addEventListener('pagehide', saveReadingAnchorNow);
+
+function initCleanReadingView() {
+    let raw = localStorage.getItem(STORAGE_KEYS.CLEAN_READING_VIEW);
+    if (raw === null) {
+        // Backwards-compatible fallback from the earlier mobile-only key
+        raw = localStorage.getItem('oqb_mobileCleanView');
+    }
+    applyCleanReadingView(raw === 'true', { preserveScroll: false });
+}
+
+function setCleanReadingView(enabled) {
+    const isEnabled = !!enabled;
+    localStorage.setItem(STORAGE_KEYS.CLEAN_READING_VIEW, isEnabled);
+    applyCleanReadingView(isEnabled, { preserveScroll: true });
+}
+
+function toggleCleanReadingView() {
+    const list = document.getElementById('questionList');
+    const next = !(list && list.classList.contains('clean-reading-view'));
+    setCleanReadingView(next);
+}
+
+function applyCleanReadingView(enabled, opts) {
+    const isEnabled = !!enabled;
+    const preserveScroll = !!(opts && opts.preserveScroll);
+    const list = document.getElementById('questionList');
+    if (preserveScroll) stopAnchorPinning(true);
+    const anchor = preserveScroll ? captureReadingAnchor() : null;
+
+    if (list) list.classList.toggle('clean-reading-view', isEnabled);
+
+    const sw = document.getElementById('cleanReadingViewSwitch');
+    if (sw) sw.checked = isEnabled;
+    const btn = document.getElementById('cleanReadingViewBtn');
+    if (btn) {
+        btn.classList.toggle('is-active', isEnabled);
+        btn.setAttribute('aria-pressed', isEnabled ? 'true' : 'false');
+        const icon = btn.querySelector('.bi');
+        if (icon) {
+            icon.classList.toggle('bi-book-fill', isEnabled);
+            icon.classList.toggle('bi-book', !isEnabled);
+        }
+    }
+
+    if (anchor && anchor.el && anchor.el.isConnected) {
+        // Keep the exact question/part pinned at its pre-toggle screen position
+        // across both the immediate rail collapse/expand and any follow-up image load.
+        pinAnchorElement(anchor.el, anchor.beforeTop, { maxMs: 1200, quietMs: 600 });
+    }
+}
+
 // Toggle show selected only from the button inside #mainSelectionCounter
 function toggleShowSelectedFromChip() {
     const showSelectedToggle = document.getElementById('showSelectedOnly');
@@ -2595,6 +2991,8 @@ function updatePaginationSortConfig(link, event) {
     if (page) {
         localStorage.setItem(STORAGE_KEYS.CURRENT_PAGE, page);
     }
+    // Navigating to a different page starts fresh at the top of that page.
+    clearReadingAnchor();
 }
 
 function renderSortCriteria() {
@@ -3453,6 +3851,10 @@ document.body.addEventListener('htmx:beforeRequest', function(event) {
         saveLastSearchedFilters();
         // Reset page to 1 for new searches (form submit goes to page 1)
         localStorage.setItem(STORAGE_KEYS.CURRENT_PAGE, '1');
+        // Clear reading anchor on new user-initiated searches (keep it for initial refresh restore)
+        if (!isInitialRestoreLoad) {
+            clearReadingAnchor();
+        }
     }
 });
 
@@ -4894,6 +5296,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Initialize page size and show selected only settings
     initPageSize();
     initShowSelectedOnly();
+    initCleanReadingView();
     
     // Render sort criteria first
     renderSortCriteria();
@@ -5057,6 +5460,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         const isQuestionSetWithFilterChange = questionSetId && !questionSetSameSubject;
         if (profileFilters || isQuestionSetWithFilterChange) {
             // Profile restore: always start at page 1
+            clearReadingAnchor();
             const filterForm = document.getElementById('filterForm');
             if (filterForm) {
                 htmx.trigger(filterForm, 'submit');
@@ -5068,9 +5472,16 @@ document.addEventListener('DOMContentLoaded', async function() {
                 }
             }, 500);
         } else {
-            // Normal localStorage restore: use saved page number
+            // Normal localStorage restore: use saved page number and restore reading anchor
             const savedPage = localStorage.getItem(STORAGE_KEYS.CURRENT_PAGE);
             const pageNum = savedPage ? parseInt(savedPage) : 1;
+            const savedAnchor = loadSavedReadingAnchor();
+            if (savedAnchor &&
+                (!savedAnchor.subject || savedAnchor.subject === filtersToRestore.subject) &&
+                String(savedAnchor.page || '1') === String(pageNum)) {
+                pendingRestoreAnchor = savedAnchor;
+                isInitialRestoreLoad = true;
+            }
             
             if (pageNum > 1) {
                 triggerSearchWithPage(pageNum);
@@ -5144,16 +5555,7 @@ function triggerSearchWithPage(pageNum) {
             questionList.innerHTML = html;
             // Tell htmx to process the new content so pagination links work
             htmx.process(questionList);
-            
-            if (typeof initializeSelectionState === 'function') {
-                initializeSelectionState();
-            }
-            if (typeof applyViewSettings === 'function') {
-                applyViewSettings();
-            }
-            if (typeof applyShowSelectedOnly === 'function') {
-                applyShowSelectedOnly();
-            }
+            onQuestionListRendered(questionList);
             // Save last searched filters
             if (typeof saveLastSearchedFilters === 'function') {
                 saveLastSearchedFilters();

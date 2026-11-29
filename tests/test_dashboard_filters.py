@@ -124,6 +124,29 @@ class EasyModeAndDashboardTemplateTests(unittest.TestCase):
         self.assertLess(header_pos, subject_pos)
         self.assertLess(subject_pos, body_pos)
 
+    def test_mobile_part_order_and_clean_reading_view_toggle(self):
+        # Mobile-only CSS places part rails above their paper image.
+        self.assertIn('.hierarchy-children > .qsheet-row > .qsheet-rail', self.dashboard_html)
+        self.assertIn('order: -1;', self.dashboard_html)
+        # All-width Clean reading view CSS hides rails & empty placeholder rows.
+        self.assertIn('#questionList.clean-reading-view .qsheet-rail', self.dashboard_html)
+        self.assertIn('#questionList.clean-reading-view .qsheet-row', self.dashboard_html)
+        self.assertIn(':has(> .qsheet-paper--empty)', self.dashboard_html)
+        # All-width toolbar toggle button & synced View dropdown switch (no d-md-none).
+        self.assertIn('id="cleanReadingViewBtn"', self.dashboard_html)
+        self.assertIn('id="cleanReadingViewSwitch"', self.dashboard_html)
+        btn_idx = self.dashboard_html.index('id="cleanReadingViewBtn"')
+        btn_tag_start = self.dashboard_html.rindex('<button', 0, btn_idx)
+        self.assertNotIn('d-md-none', self.dashboard_html[btn_tag_start:btn_idx + 40])
+        self.assertIn("CLEAN_READING_VIEW: 'oqb_cleanReadingView'", self.dashboard_html)
+        self.assertIn('initCleanReadingView()', self.dashboard_html)
+        # Scroll anchor pinning on Clean reading view toggle and page refresh restoration.
+        self.assertIn("const READING_ANCHOR_SESSION_KEY = 'oqb_readingAnchor'", self.dashboard_html)
+        self.assertIn('captureReadingAnchor()', self.dashboard_html)
+        self.assertIn('pinAnchorElement(', self.dashboard_html)
+        self.assertIn('maybeRestoreReadingAnchor()', self.dashboard_html)
+        self.assertIn('onQuestionListRendered(', self.dashboard_html)
+
 
 if __name__ == '__main__':
     unittest.main()
