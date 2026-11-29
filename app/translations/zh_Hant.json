@@ -4711,5 +4711,16 @@
   "{n} topics": "{n} 個課題",
   "Clean reading view": "簡潔閱讀模式",
   "Clean reading view (hide part tags and empty notes)": "簡潔閱讀模式（隱藏分題標籤及空白提示）",
-  "Clean view": "簡潔模式"
+  "Clean view": "簡潔模式",
+  "Earlier part {label} (context only)": "較早的分題 {label}（僅供參考）",
+  "Exact content sent to the AI": "傳送給 AI 的實際內容",
+  "Exact content sent to the AI ({n} sections)": "傳送給 AI 的實際內容（共 {n} 部分）",
+  "Nothing in this slot is sent to the AI.": "此項目沒有傳送給 AI 的內容。",
+  "Part {label}": "分題 {label}",
+  "Preview {type} (sent to AI)": "預覽 {type}（傳送給 AI 的內容）",
+  "Shared question text ({qid})": "共用題目內容（{qid}）",
+  "Shared text ({qid})": "共用文字（{qid}）",
+  "Solution · Part {label}": "題解 · 分題 {label}",
+  "Solution · {label}": "題解 · {label}",
+  "This part {label}": "此分題 {label}"
 }

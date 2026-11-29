@@ -1581,6 +1581,260 @@ def _can_pick_explain_endpoint(question):
     return current_user.is_subject_admin(question.subject)
 
 
+def _resolve_explain_slot(question_id, asset_type, version_priority,
+                          source_path, allow_doc_thumb=False):
+    """Pick the exact assets that Explain sends for one ``(question_id, asset_type)``.
+
+    Normal slots (``allow_doc_thumb=False``): prefer IMG across
+    ``version_priority``, falling back to MD when no usable IMG exists on disk.
+
+    Ancestor QUE slots (``allow_doc_thumb=True``): walk ``version_priority``
+    in order and pick IMG if present, else a rendered DOC thumbnail — matching
+    ``ai_tools.load_ancestor_que_images``.
+
+    Returns ``{'kind': 'image'|'md'|'doc_thumb', 'version': str,
+    'assets': list[QuestionAsset], 'thumb_path': str|None}`` or ``None``.
+    """
+    if allow_doc_thumb:
+        from app import doc_thumbnails
+        all_assets = QuestionAsset.query.filter_by(
+            question_id=question_id, asset_type=asset_type
+        ).all()
+        for version in version_priority or []:
+            imgs = sorted(
+                (a for a in all_assets
+                 if a.version == version and a.file_format == 'IMG'),
+                key=lambda a: a.part_number,
+            )
+            usable_imgs = [
+                a for a in imgs
+                if os.path.isfile(os.path.join(
+                    source_path, *_forward_asset_path(a.file_path).split('/')))
+            ]
+            if usable_imgs:
+                return {
+                    'kind': 'image',
+                    'version': version,
+                    'assets': usable_imgs,
+                    'thumb_path': None,
+                }
+            doc = next(
+                (a for a in all_assets
+                 if a.version == version and a.file_format == 'DOC'),
+                None,
+            )
+            if doc:
+                png = doc_thumbnails.thumbnail_path(doc.id)
+                if png and os.path.isfile(png):
+                    return {
+                        'kind': 'doc_thumb',
+                        'version': version,
+                        'assets': [doc],
+                        'thumb_path': png,
+                    }
+        return None
+
+    v_img, _f, imgs = _resolve_preview_assets(
+        question_id, asset_type, version_priority, force_format='IMG')
+    usable_imgs = [
+        a for a in imgs
+        if os.path.isfile(os.path.join(
+            source_path, *_forward_asset_path(a.file_path).split('/')))
+    ]
+    if usable_imgs:
+        return {
+            'kind': 'image',
+            'version': v_img,
+            'assets': usable_imgs,
+            'thumb_path': None,
+        }
+
+    v_md, _f, mds = _resolve_preview_assets(
+        question_id, asset_type, version_priority, force_format='MD')
+    usable_mds = [
+        a for a in mds
+        if os.path.isfile(os.path.join(
+            source_path, *_forward_asset_path(a.file_path).split('/')))
+    ]
+    if usable_mds:
+        return {
+            'kind': 'md',
+            'version': v_md,
+            'assets': [usable_mds[0]],
+            'thumb_path': None,
+        }
+    return None
+
+
+def _collect_explain_sections(question, version_priority, source_path):
+    """Single source of truth for the QUE and SOL sections sent to the LLM by
+    :func:`explain_question` and shown by :func:`explain_preview`.
+
+    Returns ``{'QUE': [...], 'SOL': [...], 'has_part_ctx': bool,
+    'part_count': int, 'has_ancestors': bool}``.
+    """
+    from app.hierarchy import (
+        ancestors as hier_ancestors,
+        descendants as hier_descendants,
+        earlier_siblings,
+        sort_key,
+    )
+
+    que_sections = []
+    sol_sections = []
+
+    def _make_section(role, q_obj, resolved, part_label=''):
+        return {
+            'role': role,
+            'question_id': q_obj.id,
+            'qid': q_obj.qid,
+            'part_label': part_label,
+            'is_block': bool(is_block(q_obj)),
+            'kind': resolved['kind'],
+            'version': resolved['version'],
+            'assets': resolved['assets'],
+            'thumb_path': resolved['thumb_path'],
+        }
+
+    # 1. Ancestor QUE context (root first) — shared background of a part or
+    #    intermediate stem.
+    for anc in hier_ancestors(question):
+        res = _resolve_explain_slot(
+            anc.id, 'QUE', version_priority, source_path, allow_doc_thumb=True)
+        if res:
+            que_sections.append(_make_section(
+                'ancestor', anc, res,
+                part_label=part_position_label(anc) or '',
+            ))
+    has_ancestors = bool(que_sections)
+
+    own_que = _resolve_explain_slot(
+        question.id, 'QUE', version_priority, source_path)
+    own_sol = _resolve_explain_slot(
+        question.id, 'SOL', version_priority, source_path)
+
+    # 2. Stem (whole question or intermediate intro such as Q1c) vs leaf/part.
+    has_part_ctx = False
+    part_count = 0
+    if is_stem(question):
+        desc_entries = []
+        for d in sorted(hier_descendants(question), key=sort_key):
+            dq = _resolve_explain_slot(d.id, 'QUE', version_priority, source_path)
+            ds = _resolve_explain_slot(d.id, 'SOL', version_priority, source_path)
+            if not (dq or ds):
+                continue
+            label = part_position_label(d, relative_to=question) or d.qid
+            if is_block(d):
+                label = f'(shared text printed {label})'
+            desc_entries.append((d, label, dq, ds))
+        if desc_entries:
+            has_part_ctx = True
+            part_count = len(desc_entries)
+            if own_que:
+                que_sections.append(_make_section('stem', question, own_que))
+            for d, label, dq, _ds in desc_entries:
+                if dq:
+                    que_sections.append(_make_section('part', d, dq, part_label=label))
+            for d, label, _dq, ds in desc_entries:
+                if ds:
+                    sol_sections.append(_make_section('part', d, ds, part_label=label))
+        else:
+            if own_que:
+                que_sections.append(_make_section('self', question, own_que))
+    else:
+        # Part flagged "uses earlier parts": include earlier siblings' QUE first.
+        if getattr(question, 'needs_prev_parts', False):
+            for sib in earlier_siblings(question):
+                sq = _resolve_explain_slot(
+                    sib.id, 'QUE', version_priority, source_path)
+                if sq:
+                    que_sections.append(_make_section(
+                        'earlier_part', sib, sq,
+                        part_label=part_position_label(sib) or sib.qid,
+                    ))
+        if own_que:
+            que_sections.append(_make_section(
+                'self', question, own_que,
+                part_label=part_position_label(question) or '',
+            ))
+
+    if own_sol:
+        sol_sections.append(_make_section(
+            'self', question, own_sol,
+            part_label=part_position_label(question) or '',
+        ))
+
+    return {
+        'QUE': que_sections,
+        'SOL': sol_sections,
+        'has_part_ctx': has_part_ctx,
+        'part_count': part_count,
+        'has_ancestors': has_ancestors,
+    }
+
+
+def _materialize_explain_section(section, source_path, image_max_dim):
+    """Turn one section from :func:`_collect_explain_sections` into
+    ``(image_blocks, md_text)`` ready for the LLM message payload."""
+    from app import llm_client
+    kind = section['kind']
+    if kind == 'doc_thumb':
+        try:
+            return [llm_client.prepare_image(section['thumb_path'], image_max_dim)], ''
+        except Exception:
+            current_app.logger.warning(
+                'explain: ancestor DOC thumb prep failed for %s', section['qid'])
+            return [], ''
+    if kind == 'image':
+        blocks = []
+        for a in section['assets']:
+            abs_path = os.path.join(
+                source_path, *_forward_asset_path(a.file_path).split('/'))
+            try:
+                blocks.append(llm_client.prepare_image(abs_path, image_max_dim))
+            except Exception:
+                current_app.logger.warning(
+                    'explain: image prep failed for %s', a.file_path)
+        return blocks, ''
+    if kind == 'md':
+        for a in section['assets']:
+            abs_path = os.path.join(
+                source_path, *_forward_asset_path(a.file_path).split('/'))
+            try:
+                with open(abs_path, 'r', encoding='utf-8') as f:
+                    return [], f.read()
+            except OSError:
+                continue
+    return [], ''
+
+
+def _explain_section_label(section, asset_type, total_sections):
+    """Human-readable label for a section in the Explain preview modal."""
+    role = section['role']
+    qid = section['qid']
+    plabel = section.get('part_label') or ''
+    if role == 'ancestor':
+        return _t('Shared background ({qid})', qid=qid)
+    if role == 'earlier_part':
+        return _t('Earlier part {label} (context only)', label=plabel or qid)
+    if role == 'stem':
+        return _t('Shared question text ({qid})', qid=qid)
+    if role == 'part':
+        if section.get('is_block'):
+            return _t('Shared text ({qid})', qid=qid)
+        if asset_type == 'SOL':
+            return _t('Solution · Part {label}', label=plabel or qid)
+        return _t('Part {label}', label=plabel or qid)
+    # role == 'self'
+    if asset_type == 'SOL':
+        if plabel and total_sections > 1:
+            return _t('Solution · {label}', label=plabel)
+        return qid
+    if plabel and total_sections > 1:
+        return _t('This part {label}', label=plabel)
+    return qid
+
+
 def _explain_slot_context(question_id, asset_type, version_priority,
                           source_path, image_max_dim):
     """Gather context for one asset slot for the Explain prompt.
@@ -1589,36 +1843,87 @@ def _explain_slot_context(question_id, asset_type, version_priority,
     text when no image exists. Returns ``(image_blocks, md_text)`` where
     ``image_blocks`` is a list of ``(b64, mime)`` pairs.
     """
-    from app import llm_client
-    _v, _f, imgs = _resolve_preview_assets(
-        question_id, asset_type, version_priority, force_format='IMG')
-    blocks = []
-    for a in imgs:
-        abs_path = os.path.join(source_path, *_forward_asset_path(a.file_path).split('/'))
-        try:
-            blocks.append(llm_client.prepare_image(abs_path, image_max_dim))
-        except Exception:
-            current_app.logger.warning('explain: image prep failed for %s', a.file_path)
-    if blocks:
-        return blocks, ''
-    # No image — fall back to Markdown text so text-only questions still work.
-    _v, _f, mds = _resolve_preview_assets(
-        question_id, asset_type, version_priority, force_format='MD')
-    for a in mds:
-        abs_path = os.path.join(source_path, *_forward_asset_path(a.file_path).split('/'))
-        try:
-            with open(abs_path, 'r', encoding='utf-8') as f:
-                return [], f.read()
-        except OSError:
-            continue
-    return [], ''
+    resolved = _resolve_explain_slot(
+        question_id, asset_type, version_priority, source_path)
+    if not resolved:
+        return [], ''
+    return _materialize_explain_section(
+        {'qid': str(question_id), **resolved}, source_path, image_max_dim)
+
+
+@dashboard_bp.route('/api/question/<int:question_id>/explain/preview/<asset_type>')
+@login_required
+def explain_preview(question_id, asset_type):
+    """Preview the exact QUE or SOL context sent to the LLM by Explain.
+
+    Uses :func:`_collect_explain_sections` — the exact same resolver as
+    :func:`explain_question` — so parts show their shared background and
+    earlier sibling parts (when ``needs_prev_parts`` is set), and stems show
+    their shared text plus all descendant parts in order.
+    """
+    if asset_type not in ('QUE', 'SOL'):
+        return jsonify({'error': _t('Invalid asset_type')}), 400
+
+    question = Question.query.get_or_404(question_id)
+    _require_question_subject(question)
+
+    version_priority = parse_version_priority(
+        request.args.get('version_priority'),
+        legacy_preferred=request.args.get('lang'),
+    )
+    source_path = current_app.config['SOURCE_PATH']
+    ctx = _collect_explain_sections(question, version_priority, source_path)
+    raw_sections = ctx[asset_type]
+    if not raw_sections:
+        return jsonify({'error': _t('Nothing in this slot is sent to the AI.')}), 404
+
+    total = len(raw_sections)
+    out_sections = []
+    for sec in raw_sections:
+        entry = {
+            'role': sec['role'],
+            'question_id': sec['question_id'],
+            'qid': sec['qid'],
+            'label': _explain_section_label(sec, asset_type, total),
+            'version': sec['version'],
+        }
+        if sec['kind'] == 'image':
+            entry['mode'] = 'image'
+            entry['parts'] = [{
+                'id': a.id,
+                'part_number': a.part_number,
+                'url': f"/dashboard/files/{_forward_asset_path(a.file_path)}",
+            } for a in sec['assets']]
+        elif sec['kind'] == 'doc_thumb':
+            doc = sec['assets'][0]
+            entry['mode'] = 'image'
+            entry['parts'] = [{
+                'id': doc.id,
+                'part_number': 1,
+                'url': url_for('dashboard.doc_thumbnail', asset_id=doc.id),
+            }]
+        else:
+            asset = sec['assets'][0]
+            abs_path = _source_file(asset.file_path)
+            entry['mode'] = 'html'
+            entry['asset_id'] = asset.id
+            entry['html'] = md_render.render_file(asset.id, abs_path) if abs_path else ''
+            entry['url'] = f"/dashboard/files/{_forward_asset_path(asset.file_path)}"
+        out_sections.append(entry)
+
+    return jsonify({
+        'asset_type': asset_type,
+        'qid': question.qid,
+        'sections': out_sections,
+    })
 
 
 @dashboard_bp.route('/api/question/<int:question_id>/explain/endpoints')
 @login_required
 def explain_endpoints(question_id):
     """List the LLM endpoints the caller is allowed to pick for this
-    question's Explain modal.
+    question's Explain modal, plus which preview slots actually have content
+    (using the exact same context resolver as :func:`explain_question`).
 
     Super-admins / subject-admins of the question's subject get every
     enabled endpoint with a per-row ``supports_vision`` flag (so the
@@ -1626,7 +1931,8 @@ def explain_endpoints(question_id):
     is selected). Regular users get an empty list and ``can_pick=False``;
     they always use the configured default endpoint.
 
-    Returns ``{can_pick: bool, default_id: int|null, endpoints: [...]}``.
+    Returns ``{can_pick: bool, default_id: int|null, endpoints: [...],
+    slots: {QUE: bool, ANS: bool, SOL: bool}}``.
     """
     if not current_app.config.get('AI_TOOLS_ENABLED', True):
         return jsonify({'can_pick': False, 'default_id': None, 'endpoints': []})
@@ -1635,11 +1941,28 @@ def explain_endpoints(question_id):
     if not current_user.is_super_admin and not current_user.has_subject_access(question.subject):
         return jsonify({'error': _t('You do not have access to this question.')}), 403
 
+    version_priority = parse_version_priority(
+        request.args.get('version_priority'),
+        legacy_preferred=request.args.get('lang'),
+    )
+    source_path = current_app.config['SOURCE_PATH']
+    ctx = _collect_explain_sections(question, version_priority, source_path)
+    slots = {
+        'QUE': bool(ctx['QUE']),
+        'ANS': bool(_resolve_preview_assets(question_id, 'ANS', version_priority)[2]),
+        'SOL': bool(ctx['SOL']),
+    }
+
     default_cfg = _default_explain_endpoint()
     default_id = default_cfg.id if default_cfg else None
 
     if not _can_pick_explain_endpoint(question):
-        return jsonify({'can_pick': False, 'default_id': default_id, 'endpoints': []})
+        return jsonify({
+            'can_pick': False,
+            'default_id': default_id,
+            'endpoints': [],
+            'slots': slots,
+        })
 
     from app.models import LLMConfig
     rows = (LLMConfig.query.filter_by(enabled=True)
@@ -1647,6 +1970,7 @@ def explain_endpoints(question_id):
     return jsonify({
         'can_pick': True,
         'default_id': default_id,
+        'slots': slots,
         'endpoints': [{
             'id': c.id,
             'name': c.name,
@@ -1786,97 +2110,93 @@ def explain_question(question_id):
         else:
             turns.append({'role': 'user', 'content': text})
 
-    que_imgs, que_text = _explain_slot_context(
-        question_id, 'QUE', version_priority, source_path, image_max_dim)
-    sol_imgs, sol_text = _explain_slot_context(
-        question_id, 'SOL', version_priority, source_path, image_max_dim)
-
-    # Explain on a stem (whole question or a nested intro such as Q1c) sends
-    # the stem's own text as the shared background followed by every
-    # descendant part's QUE (and SOL), labelled relative to the stem, so the
-    # tutor can walk through the whole question.
-    from app.hierarchy import descendants as hier_descendants, sort_key
-    part_ctx = []
-    if is_stem(question):
-        for d in sorted(hier_descendants(question), key=sort_key):
-            dq_imgs, dq_text = _explain_slot_context(
-                d.id, 'QUE', version_priority, source_path, image_max_dim)
-            ds_imgs, ds_text = _explain_slot_context(
-                d.id, 'SOL', version_priority, source_path, image_max_dim)
-            if not (dq_imgs or dq_text or ds_imgs or ds_text):
-                continue
-            label = part_position_label(d, relative_to=question) or d.qid
-            if is_block(d):
-                label = f'(shared text printed {label})'
-            part_ctx.append((label, dq_imgs, dq_text, ds_imgs, ds_text))
-
-    if not (que_imgs or que_text or part_ctx):
+    ctx = _collect_explain_sections(question, version_priority, source_path)
+    if not (ctx['QUE'] or (ctx['has_part_ctx'] and ctx['SOL'])):
         return jsonify({'error': _t('This question has no image or Markdown to explain.')}), 400
 
-    from app.ai_tools import load_ancestor_que_images
-    anc_imgs = load_ancestor_que_images(
-        question, version_priority, source_path, image_max_dim)
-
     parts = []
+    anc_imgs = []
+    for sec in ctx['QUE']:
+        if sec['role'] == 'ancestor':
+            s_imgs, _ = _materialize_explain_section(sec, source_path, image_max_dim)
+            anc_imgs.extend(s_imgs)
     if anc_imgs:
         n = len(anc_imgs)
         parts.append({'type': 'text', 'text': (
             f'Shared background image(s) (images 1–{n}; the part to work on follows):')})
         parts += [llm_client._image_block(b, m) for (b, m) in anc_imgs]
-    if part_ctx:
+
+    has_solution = False
+    if ctx['has_part_ctx']:
         parts.append({'type': 'text', 'text': (
-            f'This question is split into {len(part_ctx)} labelled part(s) that share the '
+            f'This question is split into {ctx["part_count"]} labelled part(s) that share the '
             'background below. Treat them as ONE question: explain the shared context '
             'once, then work through every part in order, keeping the part labels.')})
-        if que_imgs:
-            parts.append({'type': 'text', 'text': (
-                'QUESTION shared text image(s) — the whole question follows as parts:')})
-            parts += [llm_client._image_block(b, m) for (b, m) in que_imgs]
-        elif que_text:
-            parts.append({'type': 'text', 'text': (
-                'QUESTION shared text (Markdown) — the whole question follows as parts:\n'
-                + que_text[:6000])})
-        for label, dq_imgs, dq_text, _si, _st in part_ctx:
-            if dq_imgs:
-                parts.append({'type': 'text', 'text': f'PART {label} image(s):'})
-                parts += [llm_client._image_block(b, m) for (b, m) in dq_imgs]
-            elif dq_text:
-                parts.append({'type': 'text', 'text': f'PART {label} (Markdown):\n' + dq_text[:4000]})
-        for label, _qi, _qt, ds_imgs, ds_text in part_ctx:
-            if ds_imgs:
-                parts.append({'type': 'text', 'text': f'Official SOLUTION for part {label} image(s):'})
-                parts += [llm_client._image_block(b, m) for (b, m) in ds_imgs]
-            elif ds_text:
-                parts.append({'type': 'text', 'text': (
-                    f'Official SOLUTION for part {label} (Markdown):\n' + ds_text[:4000])})
+        for sec in ctx['QUE']:
+            if sec['role'] == 'stem':
+                q_imgs, q_text = _materialize_explain_section(sec, source_path, image_max_dim)
+                if q_imgs:
+                    parts.append({'type': 'text', 'text': (
+                        'QUESTION shared text image(s) — the whole question follows as parts:')})
+                    parts += [llm_client._image_block(b, m) for (b, m) in q_imgs]
+                elif q_text:
+                    parts.append({'type': 'text', 'text': (
+                        'QUESTION shared text (Markdown) — the whole question follows as parts:\n'
+                        + q_text[:6000])})
+            elif sec['role'] == 'part':
+                dq_imgs, dq_text = _materialize_explain_section(sec, source_path, image_max_dim)
+                label = sec['part_label'] or sec['qid']
+                if dq_imgs:
+                    parts.append({'type': 'text', 'text': f'PART {label} image(s):'})
+                    parts += [llm_client._image_block(b, m) for (b, m) in dq_imgs]
+                elif dq_text:
+                    parts.append({'type': 'text', 'text': f'PART {label} (Markdown):\n' + dq_text[:4000]})
+        for sec in ctx['SOL']:
+            if sec['role'] == 'part':
+                ds_imgs, ds_text = _materialize_explain_section(sec, source_path, image_max_dim)
+                label = sec['part_label'] or sec['qid']
+                if ds_imgs:
+                    has_solution = True
+                    parts.append({'type': 'text', 'text': f'Official SOLUTION for part {label} image(s):'})
+                    parts += [llm_client._image_block(b, m) for (b, m) in ds_imgs]
+                elif ds_text:
+                    has_solution = True
+                    parts.append({'type': 'text', 'text': (
+                        f'Official SOLUTION for part {label} (Markdown):\n' + ds_text[:4000])})
     else:
-        # A part flagged "uses earlier parts" refers to its earlier siblings
-        # ("using your answer in (a)"), so include them the same way the
-        # generator and the viewer do.
-        if getattr(question, 'needs_prev_parts', False):
-            from app.hierarchy import earlier_siblings
-            for sib in earlier_siblings(question):
-                s_imgs, s_text = _explain_slot_context(
-                    sib.id, 'QUE', version_priority, source_path, image_max_dim)
-                label = part_position_label(sib) or sib.qid
+        has_earlier = False
+        for sec in ctx['QUE']:
+            if sec['role'] == 'earlier_part':
+                s_imgs, s_text = _materialize_explain_section(sec, source_path, image_max_dim)
+                label = sec['part_label'] or sec['qid']
                 if s_imgs:
+                    has_earlier = True
                     parts.append({'type': 'text', 'text': (
                         f'Earlier part {label} (context only; the part to work on follows) image(s):')})
                     parts += [llm_client._image_block(b, m) for (b, m) in s_imgs]
                 elif s_text:
+                    has_earlier = True
                     parts.append({'type': 'text', 'text': (
                         f'Earlier part {label} (context only, Markdown):\n' + s_text[:4000])})
-        if que_imgs:
-            parts.append({'type': 'text', 'text': ('QUESTION (this part) image(s):'
-                                                   if anc_imgs else 'QUESTION image(s):')})
-            parts += [llm_client._image_block(b, m) for (b, m) in que_imgs]
-        elif que_text:
-            parts.append({'type': 'text', 'text': 'QUESTION (Markdown):\n' + que_text[:6000]})
-    if sol_imgs:
-        parts.append({'type': 'text', 'text': 'Official SOLUTION image(s):'})
-        parts += [llm_client._image_block(b, m) for (b, m) in sol_imgs]
-    elif sol_text:
-        parts.append({'type': 'text', 'text': 'Official SOLUTION (Markdown):\n' + sol_text[:6000]})
+            elif sec['role'] == 'self':
+                q_imgs, q_text = _materialize_explain_section(sec, source_path, image_max_dim)
+                if q_imgs:
+                    parts.append({'type': 'text', 'text': ('QUESTION (this part) image(s):'
+                                                           if (anc_imgs or has_earlier) else 'QUESTION image(s):')})
+                    parts += [llm_client._image_block(b, m) for (b, m) in q_imgs]
+                elif q_text:
+                    parts.append({'type': 'text', 'text': 'QUESTION (Markdown):\n' + q_text[:6000]})
+
+    for sec in ctx['SOL']:
+        if sec['role'] == 'self':
+            sol_imgs, sol_text = _materialize_explain_section(sec, source_path, image_max_dim)
+            if sol_imgs:
+                has_solution = True
+                parts.append({'type': 'text', 'text': 'Official SOLUTION image(s):'})
+                parts += [llm_client._image_block(b, m) for (b, m) in sol_imgs]
+            elif sol_text:
+                has_solution = True
+                parts.append({'type': 'text', 'text': 'Official SOLUTION (Markdown):\n' + sol_text[:6000]})
     parts.append({'type': 'text',
                   'text': ai_prompts.build_explain_initial_user_text(cfg.id)})
 
@@ -1886,9 +2206,6 @@ def explain_question(question_id):
         {'role': 'user', 'content': parts},
     ]
     messages.extend(turns)
-
-    has_solution = bool(sol_imgs or sol_text
-                        or any(si or st for _l, _qi, _qt, si, st in part_ctx))
     app = current_app._get_current_object()
 
     def generate():

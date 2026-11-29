@@ -5877,7 +5877,84 @@ function _explainSetPreviewButtons(slots) {
 function _explainPreviewAsset(assetType) {
     if (!explainState || !explainState.questionId) return;
     if (!explainState.previewSlots || !explainState.previewSlots[assetType]) return;
-    previewAsset(explainState.questionId, assetType);
+    if (assetType === 'ANS') {
+        previewAsset(explainState.questionId, assetType);
+        return;
+    }
+    const modalEl = document.getElementById('previewModal');
+    const modalBody = document.getElementById('previewModalBody');
+    const modalLabel = document.getElementById('previewModalLabel');
+    modalLabel.textContent = OQB.t('Preview {type} (sent to AI)', {type: assetType});
+    modalBody.innerHTML = '<div class="spinner-border text-primary" role="status"></div>';
+    _showPreviewModal(modalEl);
+
+    const vp = (typeof getVersionPriority === 'function') ? getVersionPriority()
+        : (window.OQB_DEFAULT_VERSION_PRIORITY || []).join(',');
+    fetch(`/dashboard/api/question/${explainState.questionId}/explain/preview/${assetType}?version_priority=${encodeURIComponent(vp)}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) {
+                modalBody.innerHTML = `<p class="text-danger">${_explainEscape(data.error)}</p>`;
+                return;
+            }
+            const sections = data.sections || [];
+            if (!sections.length) {
+                modalBody.innerHTML = '<p class="text-muted">' + OQB.t('No preview available') + '</p>';
+                return;
+            }
+            const container = document.createElement('div');
+            container.className = 'text-start';
+
+            const banner = document.createElement('div');
+            banner.className = 'small text-muted mb-2 d-flex align-items-center gap-1';
+            banner.innerHTML = '<i class="bi bi-stars"></i> ' + _explainEscape(
+                sections.length > 1
+                    ? OQB.t('Exact content sent to the AI ({n} sections)', {n: sections.length})
+                    : OQB.t('Exact content sent to the AI')
+            );
+            container.appendChild(banner);
+
+            sections.forEach((sec, idx) => {
+                const block = document.createElement('div');
+                block.className = idx > 0 ? 'mt-3 pt-2 border-top' : '';
+
+                if (sections.length > 1 || sec.role !== 'self') {
+                    const hdr = document.createElement('div');
+                    hdr.className = 'd-flex align-items-center justify-content-between gap-2 mb-1';
+                    const badgeCls = sec.role === 'self'
+                        ? 'bg-primary-subtle text-primary-emphasis border border-primary-subtle'
+                        : 'bg-light text-secondary border';
+                    hdr.innerHTML = `<span class="badge ${badgeCls} fw-semibold">${_explainEscape(sec.label || sec.qid || '')}</span>`
+                        + (sec.version ? `<span class="badge bg-light text-muted border">${_explainEscape(sec.version)}</span>` : '');
+                    block.appendChild(hdr);
+                }
+
+                if (sec.mode === 'image' && sec.parts && sec.parts.length) {
+                    sec.parts.forEach((p) => {
+                        const img = document.createElement('img');
+                        img.src = p.url;
+                        img.className = 'preview-modal-img';
+                        img.alt = sec.label || OQB.t('{type} preview', {type: assetType});
+                        img.style.display = 'block';
+                        img.style.marginBottom = '4px';
+                        img.style.maxWidth = '100%';
+                        block.appendChild(img);
+                    });
+                } else if (sec.mode === 'html') {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'md-preview-modal text-start';
+                    block.appendChild(wrap);
+                    window.oqbRenderMarkdownInto(wrap, sec.html || '');
+                }
+                container.appendChild(block);
+            });
+
+            modalBody.innerHTML = '';
+            modalBody.appendChild(container);
+        })
+        .catch(() => {
+            modalBody.innerHTML = '<p class="text-danger">' + OQB.t('Error loading preview') + '</p>';
+        });
 }
 
 function _explainAppendBubble(role, html, opts) {
@@ -6082,9 +6159,16 @@ function _explainStageFiles(files) {
     next();
 }
 
-// Populate the endpoint picker. The picker stays hidden when the caller
-// is a regular user (the server returns ``can_pick=false`` for them).
+// Populate the endpoint picker (and sync context-aware QUE/ANS/SOL preview
+// buttons). The picker stays hidden when the caller is a regular user.
 function _explainApplyEndpoints(payload) {
+    if (payload && payload.slots && explainState) {
+        explainState.previewSlots = Object.assign(
+            { QUE: false, ANS: false, SOL: false },
+            payload.slots
+        );
+        _explainSetPreviewButtons(explainState.previewSlots);
+    }
     explainState.endpoints = payload.endpoints || [];
     explainState.canPick = !!payload.can_pick;
     const wrap = document.getElementById('explainEndpointPickerWrap');
@@ -6271,13 +6355,15 @@ function openExplainModal(questionId, qid, previewSlots) {
     }
     explainModalInstance.show();
 
-    // Fetch the endpoint list for the picker (and to learn vision status
-    // for non-admin users). The AI request waits for the first Send so the
-    // user can type an optional initial question.
-    fetch('/dashboard/api/question/' + questionId + '/explain/endpoints')
+    // Fetch the endpoint list for the picker (and the exact QUE/SOL slots
+    // that will be sent to the AI, including ancestors / earlier parts / child parts).
+    const vp = (typeof getVersionPriority === 'function') ? getVersionPriority()
+        : (window.OQB_DEFAULT_VERSION_PRIORITY || []).join(',');
+    fetch('/dashboard/api/question/' + questionId + '/explain/endpoints?version_priority=' + encodeURIComponent(vp))
         .then((r) => r.ok ? r.json() : { can_pick: false, endpoints: [] })
         .catch(() => ({ can_pick: false, endpoints: [] }))
         .then((payload) => {
+            if (!explainState || explainState.questionId !== questionId) return;
             _explainApplyEndpoints(payload || {});
         });
     setTimeout(() => input.focus(), 150);

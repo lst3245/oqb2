@@ -147,6 +147,12 @@ class EasyModeAndDashboardTemplateTests(unittest.TestCase):
         self.assertIn('maybeRestoreReadingAnchor()', self.dashboard_html)
         self.assertIn('onQuestionListRendered(', self.dashboard_html)
 
+    def test_explain_preview_uses_llm_context_endpoint_and_syncs_slots(self):
+        self.assertIn('/explain/preview/${assetType}', self.dashboard_html)
+        self.assertIn('/explain/endpoints?version_priority=', self.dashboard_html)
+        self.assertIn('payload.slots', self.dashboard_html)
+        self.assertIn('Exact content sent to the AI', self.dashboard_html)
+
 
 if __name__ == '__main__':
     unittest.main()
