@@ -227,6 +227,9 @@ class Subject(db.Model):
     # Generate-page "spacing by marks" rules (JSON, see app/marks_spacing.py).
     # NULL = no rules; the generator falls back to the manual lines value.
     marks_spacing = db.Column(db.Text, nullable=True)
+    # Dashboard / Present preview format order, comma list ("MD,IMG,DOC").
+    # NULL = built-in IMG, MD, DOC; parse with utils.parse_format_priority.
+    preview_format_priority = db.Column(db.String(20), nullable=True)
     
     # Relationships
     topics = db.relationship('Topic', backref='subject', lazy='dynamic', cascade='all, delete-orphan')

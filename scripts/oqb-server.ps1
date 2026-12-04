@@ -71,31 +71,56 @@ function Initialize-OqbPaths {
     New-Item -ItemType Directory -Force -Path $script:LogDir | Out-Null
 }
 
+function Initialize-OqbLog {
+    if ('OqbLog' -as [type]) { return }
+    # One writer at a time, and the file stays shareable. cmd.exe ">>" does not
+    # share writes, so a server started that way blocks the console from appending.
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+public static class OqbLog {
+    static readonly object Gate = new object();
+    public static void Append(string path, string text) {
+        if (path == null || text == null) return;
+        byte[] bytes = new UTF8Encoding(false).GetBytes(text + "\r\n");
+        lock (Gate) {
+            try {
+                using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) {
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush();
+                }
+            } catch (IOException) {
+            } catch (UnauthorizedAccessException) {
+            }
+        }
+    }
+}
+'@
+}
+
 function Write-SupervisorLog([string]$Message) {
     Initialize-OqbPaths
+    Initialize-OqbLog
     $line = '{0:yyyy-MM-dd HH:mm:ss} [oqb] {1}' -f (Get-Date), $Message
-    $utf8 = New-Object System.Text.UTF8Encoding $false
-    $bytes = $utf8.GetBytes($line + "`r`n")
-    $stream = [IO.File]::Open($script:LogFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
-    try {
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
-    } finally {
-        $stream.Close()
-    }
+    [OqbLog]::Append($script:LogFile, $line)
 }
 
 function Move-LogIfLarge {
     Initialize-OqbPaths
-    if (-not (Test-Path -LiteralPath $script:LogFile)) { return }
-    if ((Get-Item -LiteralPath $script:LogFile).Length -lt $script:LogBytes) { return }
-    $third = $script:LogFile + '.3'
-    $second = $script:LogFile + '.2'
-    $first = $script:LogFile + '.1'
-    if (Test-Path -LiteralPath $third) { Remove-Item -LiteralPath $third -Force }
-    if (Test-Path -LiteralPath $second) { Move-Item -LiteralPath $second -Destination $third -Force }
-    if (Test-Path -LiteralPath $first) { Move-Item -LiteralPath $first -Destination $second -Force }
-    Move-Item -LiteralPath $script:LogFile -Destination $first -Force
+    try {
+        if (-not (Test-Path -LiteralPath $script:LogFile)) { return }
+        if ((Get-Item -LiteralPath $script:LogFile).Length -lt $script:LogBytes) { return }
+        $third = $script:LogFile + '.3'
+        $second = $script:LogFile + '.2'
+        $first = $script:LogFile + '.1'
+        if (Test-Path -LiteralPath $third) { Remove-Item -LiteralPath $third -Force }
+        if (Test-Path -LiteralPath $second) { Move-Item -LiteralPath $second -Destination $third -Force }
+        if (Test-Path -LiteralPath $first) { Move-Item -LiteralPath $first -Destination $second -Force }
+        Move-Item -LiteralPath $script:LogFile -Destination $first -Force
+    } catch {
+        Write-SupervisorLog ("Log rotation skipped: {0}" -f $_.Exception.Message)
+    }
 }
 
 function Read-LogText([int]$TailBytes) {
@@ -296,7 +321,17 @@ function Get-ServerProcesses {
 
 function Stop-PidTree([int]$ProcessId) {
     if ($ProcessId -le 4 -or $ProcessId -eq $PID) { return }
-    & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
+    # The reloader child is listed too and usually dies with its parent's /T;
+    # under ErrorActionPreference Stop, taskkill's "not found" on stderr would
+    # abort a Restart before it starts the server again.
+    if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
+    } finally {
+        $ErrorActionPreference = $previous
+    }
 }
 
 function Get-HttpHealth {
@@ -613,7 +648,10 @@ function Install-BootTask {
     Write-Host 'Boot task installed.'
     Write-Host 'It runs about 15 seconds after Windows starts, whether or not anyone is signed in.'
     Write-Host 'The server that is already running was left alone.'
-    if ($mode -eq 'S4U') {
+    if ($mode -eq 'Password') {
+        Write-Host 'The Windows password is stored in the task.'
+        Write-Host 'It is used the next time the server starts. Restart from this window when you want that. It interrupts the site for a few seconds.'
+    } else {
         Write-Host 'Word and PDF may fail while the computer is sitting at the sign-in screen.'
         Write-Host 'Choose 8 again and store the Windows password if a signed-out PDF export fails.'
     }
@@ -749,37 +787,61 @@ function Remove-PidIfOurs {
 }
 
 function Invoke-ServerProcess([string]$PythonExe) {
+    Initialize-OqbLog
     $runPy = Join-Path $script:Repo 'run.py'
-    $lines = @(
-        '@echo off',
-        'set PYTHONUNBUFFERED=1',
-        'set PYTHONIOENCODING=utf-8',
-        ('cd /d "{0}"' -f $script:Repo),
-        ('"{0}" -u "{1}" 1>>"{2}" 2>&1' -f $PythonExe, $runPy, $script:LogFile)
-    )
-    $ascii = New-Object System.Text.ASCIIEncoding
-    [IO.File]::WriteAllText($script:RunnerCmd, (($lines -join "`r`n") + "`r`n"), $ascii)
-
     Write-SupervisorLog ("Starting {0} -u run.py" -f $PythonExe)
+
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $env:ComSpec
-    $psi.Arguments = '/d /c "' + $script:RunnerCmd + '"'
+    $psi.FileName = $PythonExe
+    $psi.Arguments = '-u "' + $runPy + '"'
     $psi.WorkingDirectory = $script:Repo
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $psi.StandardOutputEncoding = $utf8
+    $psi.StandardErrorEncoding = $utf8
+    $psi.EnvironmentVariables['PYTHONUNBUFFERED'] = '1'
+    $psi.EnvironmentVariables['PYTHONIOENCODING'] = 'utf-8'
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    $proc.EnableRaisingEvents = $true
+    $onLine = {
+        $line = $EventArgs.Data
+        if ($null -eq $line) { return }
+        [OqbLog]::Append([string]$Event.MessageData, [string]$line)
+    }
+    $subs = @()
+    $started = Get-Date
+    $code = 1
     try {
-        $proc = [Diagnostics.Process]::Start($psi)
+        $subs += Register-ObjectEvent -InputObject $proc -EventName OutputDataReceived -MessageData $script:LogFile -Action $onLine
+        $subs += Register-ObjectEvent -InputObject $proc -EventName ErrorDataReceived -MessageData $script:LogFile -Action $onLine
+        if (-not $proc.Start()) {
+            Write-SupervisorLog 'Could not start the server process.'
+        } else {
+            $proc.BeginOutputReadLine()
+            $proc.BeginErrorReadLine()
+            while (-not $proc.HasExited) {
+                Start-Sleep -Milliseconds 400
+            }
+            [void]$proc.WaitForExit()
+            Start-Sleep -Milliseconds 300
+            $proc.Refresh()
+            $code = $proc.ExitCode
+        }
     } catch {
         Write-SupervisorLog ("Could not start the server process: {0}" -f $_.Exception.Message)
-        return [pscustomobject]@{ Code = 1; Delay = 10 }
+        $code = 1
+    } finally {
+        foreach ($sub in $subs) {
+            Unregister-Event -SourceIdentifier $sub.Name -ErrorAction SilentlyContinue
+            Remove-Job -Id $sub.Id -Force -ErrorAction SilentlyContinue
+        }
+        if ($proc) { $proc.Dispose() }
     }
-    $started = Get-Date
-    while (-not $proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-    }
-    $proc.Refresh()
-    $code = $proc.ExitCode
-    $proc.Dispose()
     $elapsed = ((Get-Date) - $started).TotalSeconds
     if ($elapsed -lt 15) { return [pscustomobject]@{ Code = $code; Delay = 10 } }
     return [pscustomobject]@{ Code = $code; Delay = 3 }

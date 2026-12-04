@@ -1347,6 +1347,19 @@
         let answerPreference = 'SOL';  // 'SOL' or 'ANS'
         // Ordered version priority as a comma list (highest priority first).
         let preferredLanguage = (window.OQB_DEFAULT_VERSION_PRIORITY || ['EN','CH','BI','ENO','CHO']).join(',');
+        // Preview format: the teacher's own order from the dashboard View menu
+        // (localStorage `oqb_formatPriority`, per subject); none = subject default.
+        const formatSubject = (questionsData[0] && questionsData[0].subject) || '';
+        function viewerAssetUrl(questionId, type) {
+            let url = `/generate/api/viewer_asset/${questionId}/${type}?version_priority=${encodeURIComponent(preferredLanguage)}`;
+            let fp = '';
+            try {
+                const m = JSON.parse(localStorage.getItem('oqb_formatPriority') || '{}');
+                if (m && typeof m[formatSubject] === 'string') fp = m[formatSubject];
+            } catch (e) { /* ignore a malformed key */ }
+            if (fp) url += `&format_priority=${encodeURIComponent(fp)}&format_subject=${encodeURIComponent(formatSubject)}`;
+            return url;
+        }
         let showAnswerText = false;
         let showComment = false;
         let queMarkupUrl = null;
@@ -1603,7 +1616,7 @@
             });
             await Promise.all(blocks.map(async ({ c, body }) => {
                 try {
-                    const response = await fetch(`/generate/api/viewer_asset/${c.id}/QUE?version_priority=${encodeURIComponent(preferredLanguage)}`);
+                    const response = await fetch(viewerAssetUrl(c.id, 'QUE'));
                     if (!response.ok) throw new Error('not found');
                     const data = await response.json();
                     if (data.format === 'IMG') {
@@ -1643,7 +1656,7 @@
             `;
             
             try {
-                const response = await fetch(`/generate/api/viewer_asset/${questionId}/${type}?version_priority=${encodeURIComponent(preferredLanguage)}`);
+                const response = await fetch(viewerAssetUrl(questionId, type));
                 
                 if (!response.ok) {
                     const errorData = await response.json();
@@ -1744,7 +1757,7 @@
             
             try {
                 // The API already handles fallback
-                const response = await fetch(`/generate/api/viewer_asset/${questionId}/${primaryType}?version_priority=${encodeURIComponent(preferredLanguage)}`);
+                const response = await fetch(viewerAssetUrl(questionId, primaryType));
                 
                 if (!response.ok) {
                     throw new Error('Not found');

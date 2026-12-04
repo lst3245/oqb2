@@ -477,6 +477,21 @@ def export_to_pdf(word_app, docx_path: str, pdf_path: str) -> dict | None:
         ReadOnly=True,
         AddToRecentFiles=False,
     )
+    # Documents.Open sometimes returns None instead of raising. Seen in bursts
+    # across many unrelated files that render fine later, so it is the Word
+    # session, not the file.
+    if doc is None:
+        try:
+            logger.warning(
+                'Documents.Open returned None for %s (Documents=%s, ProtectedViewWindows=%s)',
+                abs_docx, word_app.Documents.Count, word_app.ProtectedViewWindows.Count,
+            )
+        except Exception as e:
+            logger.warning('Documents.Open returned None for %s (no diagnostics: %s)', abs_docx, e)
+        raise RuntimeError(
+            f'Word did not open {os.path.basename(docx_path)} (it returned no document). '
+            'This is usually a temporary Word problem; try again in a minute.'
+        )
     try:
         page_setup = _read_page_setup(doc)
         doc.ExportAsFixedFormat(
@@ -530,21 +545,30 @@ def _text_area_px(img_w: int, page_setup: dict | None, page_index: int = 0,
 
 
 def render_first_page_png(word_app, docx_path: str, png_path: str,
-                          width_px: int = 1000,
-                          transparent: bool | None = None,
-                          whiteness_threshold: int | None = None,
-                          bottom_padding_px: int | None = None,
-                          symmetric_horizontal_crop: bool | None = None,
-                          text_area_crop: bool | None = None) -> None:
+                          width_px: int = 1000, **tunables) -> None:
+    """`render_doc_png` limited to page 1."""
+    render_doc_png(word_app, docx_path, png_path, width_px=width_px,
+                   max_pages=1, **tunables)
+
+
+def render_doc_png(word_app, docx_path: str, png_path: str,
+                   width_px: int = 1000,
+                   transparent: bool | None = None,
+                   whiteness_threshold: int | None = None,
+                   bottom_padding_px: int | None = None,
+                   symmetric_horizontal_crop: bool | None = None,
+                   text_area_crop: bool | None = None,
+                   max_pages: int | None = None) -> None:
     """
-    Render the first page of `docx_path` to `png_path` (PNG).
+    Render `docx_path` to `png_path` (PNG): every page (or the first
+    `max_pages`), each cropped on its own, stacked top to bottom. A
+    one-page document gives exactly the old first-page thumbnail.
 
     Implementation: strip inherited header/footer refs (PAGE fields),
     export the full doc to a temporary PDF via Word, then use PyMuPDF
-    (fitz) to rasterise page 0 to PNG at the requested width. The
-    rendered image is auto-cropped to the ink (isolated footer-zone
-    marks are ignored) so a one-paragraph question doesn't get a full
-    A4 page of empty space below.
+    (fitz) to rasterise each page at the requested width. Each page is
+    auto-cropped to the ink (isolated footer-zone marks are ignored) so a
+    one-paragraph question doesn't get a full A4 page of empty space below.
 
     Tunables (all optional; resolved from `current_app.config` when None):
       * `transparent` (bool, default False)
@@ -608,28 +632,36 @@ def render_first_page_png(word_app, docx_path: str, png_path: str,
         try:
             if pdf.page_count == 0:
                 raise RuntimeError(f'Empty PDF rendered from {docx_path}')
-            page = pdf.load_page(0)
-            # Compute zoom so the rendered width matches `width_px`.
-            base_width = page.rect.width or 595.0  # A4 width in points fallback
-            zoom = max(0.1, width_px / base_width)
-            mat = fitz.Matrix(zoom, zoom)
-            pix = page.get_pixmap(matrix=mat, alpha=False)
+            n_pages = pdf.page_count
+            if max_pages:
+                n_pages = min(n_pages, max(1, int(max_pages)))
+            pages = []
+            for page_index in range(n_pages):
+                page = pdf.load_page(page_index)
+                # Compute zoom so the rendered width matches `width_px`.
+                base_width = page.rect.width or 595.0  # A4 width in points fallback
+                zoom = max(0.1, width_px / base_width)
+                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+                text_area = (_text_area_px(pix.width, page_setup, page_index,
+                                           page.rect.width)
+                             if text_area_crop else None)
+                pages.append((pix, text_area))
             os.makedirs(os.path.dirname(png_path), exist_ok=True)
-            text_area = (_text_area_px(pix.width, page_setup, 0, page.rect.width)
-                         if text_area_crop else None)
 
             # Auto-crop trailing whitespace: most question DOCX files only
-            # use a fraction of the A4 page, so the rendered first page has
-            # a large blank tail. Crop to the actual content height (keeping
+            # use a fraction of the A4 page, so the rendered page has a
+            # large blank tail. Crop to the actual content height (keeping
             # the page text-area width so cards line up uniformly).
-            _save_cropped_png(
-                pix, png_path,
+            crop = dict(
                 bottom_padding_px=bottom_padding_px,
                 whiteness_threshold=whiteness_threshold,
                 transparent=transparent,
                 symmetric_horizontal_crop=symmetric_horizontal_crop,
-                text_area=text_area,
             )
+            if len(pages) == 1:
+                _save_cropped_png(pages[0][0], png_path, text_area=pages[0][1], **crop)
+            else:
+                _save_stitched_png(pages, png_path, **crop)
         finally:
             pdf.close()
 
@@ -810,6 +842,88 @@ def _drop_isolated_bottom_mark(darkness, bbox):
     return new_bbox if new_bbox else bbox
 
 
+def _crop_pixmap_image(pix, bottom_padding_px: int, whiteness_threshold: int,
+                       transparent: bool, symmetric_horizontal_crop: bool,
+                       text_area=None):
+    """Cropped (optionally transparent) PIL Image of one page pixmap."""
+    from PIL import Image, ImageOps
+
+    img = Image.open(io.BytesIO(pix.tobytes('png'))).convert('RGB')
+    bbox = _content_bbox(img, whiteness_threshold)
+    pad = max(0, int(bottom_padding_px))
+
+    if bbox is None:
+        # Page is entirely white. Keep a small thumbnail so the resolver
+        # doesn't fall through to "not rendered yet" forever.
+        cropped = img.crop((0, 0, min(img.size[0], 400), min(img.size[1], 200)))
+    else:
+        crop_box = _compute_crop_box(
+            img_size=img.size, bbox=bbox, pad=pad,
+            symmetric_horizontal=symmetric_horizontal_crop,
+            text_area=text_area,
+        )
+        cropped = img.crop(crop_box)
+
+    if transparent:
+        # RGB → RGBA where alpha = 255 - luminance. White → 0 alpha,
+        # antialiased grey → semi-transparent, black → opaque. This is
+        # the standard "save as transparent PNG" trick — fast (no
+        # per-pixel Python loop), and produces smooth edges.
+        gray = cropped.convert('L')
+        alpha = ImageOps.invert(gray)
+        cropped = cropped.convert('RGBA')
+        cropped.putalpha(alpha)
+    return cropped
+
+
+def _write_png_atomic(img, png_path: str, transparent: bool) -> None:
+    os.makedirs(os.path.dirname(png_path), exist_ok=True)
+    # Write to a temp sibling first, then atomically replace the target.
+    # Without this, a concurrent reader could see a partially-written
+    # PNG and return a corrupt response.
+    tmp_path = png_path + '.tmp'
+    # `optimize=True` is expensive for large RGBA PNGs. Skip it for the
+    # transparent path so a stuck Word session doesn't compound a slow
+    # save into a > 60 s tail.
+    img.save(tmp_path, format='PNG', optimize=(not transparent))
+    os.replace(tmp_path, png_path)
+
+
+def _save_stitched_png(pages, png_path: str, bottom_padding_px: int = 24,
+                       whiteness_threshold: int = 250,
+                       transparent: bool = False,
+                       symmetric_horizontal_crop: bool = False) -> None:
+    """
+    Crop each `(pixmap, text_area)` page like `_save_cropped_png` and stack
+    them top to bottom, left-aligned (same look as a stitched batch IMG).
+    Falls back to the first page alone if stitching fails.
+    """
+    try:
+        from PIL import Image
+
+        images = [
+            _crop_pixmap_image(pix, bottom_padding_px, whiteness_threshold,
+                               transparent, symmetric_horizontal_crop, text_area)
+            for pix, text_area in pages
+        ]
+        mode = 'RGBA' if transparent else 'RGB'
+        background = (0, 0, 0, 0) if transparent else (255, 255, 255)
+        canvas = Image.new(mode, (max(im.width for im in images),
+                                  sum(im.height for im in images)), background)
+        y = 0
+        for im in images:
+            canvas.paste(im if im.mode == mode else im.convert(mode), (0, y))
+            y += im.height
+        _write_png_atomic(canvas, png_path, transparent)
+    except Exception as e:
+        logger.exception('Stitched PNG failed; saving page 1 only: %s', e)
+        _save_cropped_png(pages[0][0], png_path, bottom_padding_px=bottom_padding_px,
+                          whiteness_threshold=whiteness_threshold,
+                          transparent=transparent,
+                          symmetric_horizontal_crop=symmetric_horizontal_crop,
+                          text_area=pages[0][1])
+
+
 def _save_cropped_png(pix, png_path: str, bottom_padding_px: int = 24,
                       whiteness_threshold: int = 250,
                       transparent: bool = False,
@@ -851,45 +965,11 @@ def _save_cropped_png(pix, png_path: str, bottom_padding_px: int = 24,
         return
 
     try:
-        img_bytes = pix.tobytes('png')
-        img = Image.open(io.BytesIO(img_bytes)).convert('RGB')
-
-        bbox = _content_bbox(img, whiteness_threshold)
-
-        pad = max(0, int(bottom_padding_px))
-
-        if bbox is None:
-            # Page is entirely white. Keep a small thumbnail so the resolver
-            # doesn't fall through to "not rendered yet" forever.
-            cropped = img.crop((0, 0, min(img.size[0], 400), min(img.size[1], 200)))
-        else:
-            crop_box = _compute_crop_box(
-                img_size=img.size, bbox=bbox, pad=pad,
-                symmetric_horizontal=symmetric_horizontal_crop,
-                text_area=text_area,
-            )
-            cropped = img.crop(crop_box)
-
-        if transparent:
-            # RGB → RGBA where alpha = 255 - luminance. White → 0 alpha,
-            # antialiased grey → semi-transparent, black → opaque. This is
-            # the standard "save as transparent PNG" trick — fast (no
-            # per-pixel Python loop), and produces smooth edges.
-            gray = cropped.convert('L')
-            alpha = ImageOps.invert(gray)
-            cropped = cropped.convert('RGBA')
-            cropped.putalpha(alpha)
-
-        os.makedirs(os.path.dirname(png_path), exist_ok=True)
-        # Write to a temp sibling first, then atomically replace the target.
-        # Without this, a concurrent reader could see a partially-written
-        # PNG and return a corrupt response.
-        tmp_path = png_path + '.tmp'
-        # `optimize=True` is expensive for large RGBA PNGs. Skip it for the
-        # transparent path so a stuck Word session doesn't compound a slow
-        # save into a > 60 s tail.
-        cropped.save(tmp_path, format='PNG', optimize=(not transparent))
-        os.replace(tmp_path, png_path)
+        cropped = _crop_pixmap_image(
+            pix, bottom_padding_px, whiteness_threshold, transparent,
+            symmetric_horizontal_crop, text_area,
+        )
+        _write_png_atomic(cropped, png_path, transparent)
     except Exception as e:
         logger.exception('Cropped-PNG save failed; falling back to raw pixmap: %s', e)
         try:

@@ -42,6 +42,56 @@ OFFICIAL_VERSIONS = ['ENO', 'CHO']
 DEFAULT_VERSION_PRIORITY = list(VERSIONS)
 
 
+# ==================== Asset Formats ====================
+#
+# `QuestionAsset.file_format` values. List order is the built-in pick order
+# when a slot has more than one format (Generate's Format Priority widget,
+# dashboard / Present previews when the subject has no default).
+
+FORMATS = ['IMG', 'MD', 'DOC']
+DEFAULT_FORMAT_PRIORITY = list(FORMATS)
+
+
+def parse_format_priority(raw):
+    """Comma list (or list) -> every format once, supplied order first.
+    Unknown tokens are dropped; missing formats follow in default order."""
+    if isinstance(raw, (list, tuple)):
+        parts = [str(p).strip().upper() for p in raw]
+    else:
+        parts = [p.strip().upper() for p in (raw or '').split(',')]
+    out = []
+    for p in parts:
+        if p in FORMATS and p not in out:
+            out.append(p)
+    for p in DEFAULT_FORMAT_PRIORITY:
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def stored_format_priority(raw):
+    """Value to save in `Subject.preview_format_priority`: None for blank or
+    the built-in order, so a later change of the built-in reaches it."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    order = parse_format_priority(raw)
+    return None if order == DEFAULT_FORMAT_PRIORITY else ','.join(order)
+
+
+def preview_format_priority(subject_id, override=None, override_subject=None):
+    """Preview format order for a question of `subject_id`.
+
+    `override` is the viewer's own order (browser-saved, per subject); it
+    applies only when `override_subject` names this subject. Otherwise the
+    subject default, else the built-in order."""
+    if override and override_subject and override_subject == subject_id:
+        return parse_format_priority(override)
+    from app.models import Subject
+    row = Subject.query.with_entities(Subject.preview_format_priority) \
+        .filter_by(id=subject_id).first() if subject_id else None
+    return parse_format_priority(row[0] if row else None)
+
+
 def utc_iso(dt):
     """Serialize a naive UTC ``datetime`` for JSON/API (ISO 8601 with ``Z``)."""
     if dt is None:

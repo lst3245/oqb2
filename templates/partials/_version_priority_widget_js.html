@@ -1,19 +1,23 @@
 <!--
-  Shared "Version Priority" drag-to-reorder widget helper.
+  Shared drag-to-reorder priority widgets ("Version Priority", "Preview format").
 
   Included by base.html (so every base-extending page gets it) and by
   viewer.html (which does NOT extend base.html). Defines:
+    * window.oqbInitOrderWidget({container, hiddenInput, items, initial, label, itemClass, onChange})
+        generic vertical list; `items` = every value, `label(v)` = item HTML
     * window.oqbNormalizeVersionPriority(list) -> full ordered list
     * window.oqbInitVersionPriorityWidget({container, hiddenInput, initial, onChange})
+    * window.oqbNormalizeFormatPriority(list) -> full ordered list (IMG / MD / DOC)
+    * window.oqbInitFormatPriorityWidget({container, hiddenInput, initial, onChange})
 
-  Requires SortableJS (window.Sortable) for drag; up/down buttons work
-  without it. Reads window.OQB_VERSIONS / window.OQB_VERSION_LABELS.
+  Each widget returns {get(), set(list, fireChange)}. Requires SortableJS
+  (window.Sortable) for drag; up/down buttons work without it. Reads
+  window.OQB_VERSIONS / window.OQB_VERSION_LABELS.
   Guarded so including it twice is a no-op.
 -->
 <script>
-    if (!window.oqbInitVersionPriorityWidget) {
-        window.oqbNormalizeVersionPriority = function(list) {
-            const valid = window.OQB_VERSIONS || ['EN', 'CH', 'BI', 'ENO', 'CHO'];
+    if (!window.oqbInitOrderWidget) {
+        window.oqbNormalizeOrder = function(list, valid) {
             const out = [];
             (Array.isArray(list) ? list : String(list || '').split(','))
                 .forEach(v => {
@@ -24,23 +28,18 @@
             return out;
         };
 
-        window.oqbInitVersionPriorityWidget = function(opts) {
+        window.oqbInitOrderWidget = function(opts) {
             opts = opts || {};
             const container = (typeof opts.container === 'string')
                 ? document.getElementById(opts.container) : opts.container;
             const hidden = (typeof opts.hiddenInput === 'string')
                 ? document.getElementById(opts.hiddenInput) : opts.hiddenInput;
             if (!container) return null;
-            const labels = window.OQB_VERSION_LABELS || {};
-            function versionLabel(v) {
-                if (v === 'EN') return OQB.t('English');
-                if (v === 'CH') return OQB.t('Chinese');
-                if (v === 'BI') return OQB.t('Bilingual');
-                if (v === 'ENO') return OQB.t('English (Official)');
-                if (v === 'CHO') return OQB.t('Chinese (Official)');
-                return labels[v] || v;
-            }
-            let order = window.oqbNormalizeVersionPriority(
+            const items = opts.items || [];
+            const itemClass = opts.itemClass || 'oqb-order-item';
+            const label = opts.label || (v => v);
+            const normalize = list => window.oqbNormalizeOrder(list, items);
+            let order = normalize(
                 opts.initial || (hidden && hidden.value ? hidden.value : null)
             );
 
@@ -59,16 +58,15 @@
                 container.innerHTML = '';
                 order.forEach((v, i) => {
                     const item = document.createElement('div');
-                    item.className = 'oqb-version-item badge bg-light text-dark border ' +
+                    item.className = itemClass + ' badge bg-light text-dark border ' +
                         'd-flex align-items-center gap-1 py-1 px-2 mb-1';
-                    item.dataset.version = v;
+                    item.dataset.value = v;
                     item.style.cursor = 'grab';
                     item.style.fontWeight = '500';
                     item.innerHTML =
                         '<i class="bi bi-grip-vertical text-muted"></i>' +
                         '<span class="text-muted oqb-vp-num">' + (i + 1) + '.</span>' +
-                        '<span class="flex-grow-1 text-start">' + versionLabel(v) +
-                          ' <span class="text-muted small">(' + v + ')</span></span>';
+                        '<span class="flex-grow-1 text-start">' + label(v) + '</span>';
                     const up = document.createElement('button');
                     up.type = 'button';
                     up.className = 'btn btn-sm p-0 ' + (i === 0 ? 'text-muted' : 'text-primary');
@@ -95,11 +93,11 @@
             if (window.Sortable) {
                 new window.Sortable(container, {
                     animation: 150,
-                    handle: '.oqb-version-item',
-                    draggable: '.oqb-version-item',
+                    handle: '.' + itemClass,
+                    draggable: '.' + itemClass,
                     onEnd: function() {
-                        order = Array.from(container.querySelectorAll('.oqb-version-item'))
-                            .map(el => el.dataset.version);
+                        order = Array.from(container.querySelectorAll('.' + itemClass))
+                            .map(el => el.dataset.value);
                         render();
                         sync(true);
                     }
@@ -108,11 +106,55 @@
             return {
                 get: () => order.slice(),
                 set: (list, fireChange) => {
-                    order = window.oqbNormalizeVersionPriority(list);
+                    order = normalize(list);
                     render();
                     sync(!!fireChange);
                 }
             };
+        };
+
+        window.oqbNormalizeVersionPriority = function(list) {
+            return window.oqbNormalizeOrder(
+                list, window.OQB_VERSIONS || ['EN', 'CH', 'BI', 'ENO', 'CHO']);
+        };
+
+        window.oqbInitVersionPriorityWidget = function(opts) {
+            const labels = window.OQB_VERSION_LABELS || {};
+            function versionLabel(v) {
+                if (v === 'EN') return OQB.t('English');
+                if (v === 'CH') return OQB.t('Chinese');
+                if (v === 'BI') return OQB.t('Bilingual');
+                if (v === 'ENO') return OQB.t('English (Official)');
+                if (v === 'CHO') return OQB.t('Chinese (Official)');
+                return labels[v] || v;
+            }
+            return window.oqbInitOrderWidget(Object.assign({}, opts, {
+                items: window.OQB_VERSIONS || ['EN', 'CH', 'BI', 'ENO', 'CHO'],
+                itemClass: 'oqb-version-item',
+                label: v => versionLabel(v) + ' <span class="text-muted small">(' + v + ')</span>',
+            }));
+        };
+
+        window.OQB_FORMATS = ['IMG', 'MD', 'DOC'];
+
+        window.oqbFormatLabel = function(f) {
+            if (f === 'IMG') return OQB.t('Image');
+            if (f === 'MD') return OQB.t('Markdown');
+            if (f === 'DOC') return OQB.t('Word');
+            return f;
+        };
+
+        window.oqbNormalizeFormatPriority = function(list) {
+            return window.oqbNormalizeOrder(list, window.OQB_FORMATS);
+        };
+
+        window.oqbInitFormatPriorityWidget = function(opts) {
+            const icons = { IMG: 'bi-image', MD: 'bi-markdown', DOC: 'bi-file-word' };
+            return window.oqbInitOrderWidget(Object.assign({}, opts, {
+                items: window.OQB_FORMATS,
+                itemClass: 'oqb-format-item',
+                label: f => '<i class="bi ' + (icons[f] || '') + '"></i> ' + window.oqbFormatLabel(f),
+            }));
         };
     }
 </script>

@@ -1,11 +1,12 @@
 """
-DOC asset thumbnails — server-rendered first-page PNG, cached to disk.
+DOC asset thumbnails — server-rendered PNG of every page (stacked, up to
+`THUMBNAIL_MAX_PAGES`), cached to disk.
 
 Lifecycle (mirrors the user's requested behaviour):
-  * Generated **only** for a DOC asset whose `(question_id, asset_type,
-    version)` slot has no IMG asset. The IMG resolver wins automatically
-    via the existing format-priority logic; the thumbnail is only useful
-    when DOC is the visible representative.
+  * Rendered ahead of time (upload, ingest, backfill) only for a DOC asset
+    whose `(question_id, asset_type, version)` slot has no IMG asset.
+    On-demand renders (`ensure_thumbnail`, `force_rerender`) also cover a
+    slot with an IMG, because a teacher's preview format can put Word first.
   * Stored at  `<DOC_THUMBNAIL_PATH>/<asset_id>.png`. Keyed by asset_id so
     file_path changes (rename) don't invalidate.
   * Deleted when:
@@ -71,15 +72,24 @@ def _slot_has_img(question_id: int, asset_type: str, version: str) -> bool:
 
 BACKFILL_RENDERS_PER_SESSION = 20
 
+# Longer documents show their first THUMBNAIL_MAX_PAGES pages only.
+THUMBNAIL_MAX_PAGES = 10
+
 
 def render_doc_thumbnail_sync(app, asset_id: int,
-                              word: 'word_com.ReusableWordSession | None' = None) -> bool:
+                              word: 'word_com.ReusableWordSession | None' = None,
+                              skip_if_img: bool = True) -> bool:
     """
     Synchronously render the thumbnail for a single DOC asset.
 
     Looks up the asset within `app.app_context()`, checks that its slot has
     no IMG (otherwise the IMG resolver wins and we shouldn't waste a Word
-    session), then runs `word_com.render_first_page_png`.
+    session), then runs `word_com.render_doc_png` (every page, stacked,
+    up to `THUMBNAIL_MAX_PAGES`).
+
+    `skip_if_img=False` is for on-demand renders: a teacher whose preview
+    format puts Word before Image is looking at this DOC even though the
+    slot has an IMG.
 
     `word` (a `word_com.ReusableWordSession`) lets a batch reuse one Word
     process instead of starting one per asset; without it this call opens
@@ -98,7 +108,7 @@ def render_doc_thumbnail_sync(app, asset_id: int,
         if not asset or asset.file_format != 'DOC':
             return False
 
-        if _slot_has_img(asset.question_id, asset.asset_type, asset.version):
+        if skip_if_img and _slot_has_img(asset.question_id, asset.asset_type, asset.version):
             # IMG took the slot — delete any stale thumbnail.
             delete_thumbnail(asset_id)
             return False
@@ -116,16 +126,18 @@ def render_doc_thumbnail_sync(app, asset_id: int,
         shared_app = word.get() if word is not None else None
         try:
             if shared_app is not None:
-                word_com.render_first_page_png(shared_app, src_abs, target, width_px=width)
+                word_com.render_doc_png(shared_app, src_abs, target, width_px=width,
+                                        max_pages=THUMBNAIL_MAX_PAGES)
             else:
                 with word_com.word_session(lock_timeout=lock_timeout) as word_app:
-                    word_com.render_first_page_png(word_app, src_abs, target, width_px=width)
+                    word_com.render_doc_png(word_app, src_abs, target, width_px=width,
+                                            max_pages=THUMBNAIL_MAX_PAGES)
             ok = os.path.isfile(target) and os.path.getsize(target) > 0
             if ok:
                 logger.info('DOC thumbnail rendered: asset=%s -> %s (%d bytes)',
                             asset_id, target, os.path.getsize(target))
             else:
-                logger.error('DOC thumbnail: render_first_page_png returned without producing %s', target)
+                logger.error('DOC thumbnail: render_doc_png returned without producing %s', target)
             return ok
         except Exception as e:
             logger.exception('DOC thumbnail render failed for asset %s: %s', asset_id, e)
@@ -210,7 +222,7 @@ def ensure_thumbnail(asset_id: int) -> bool:
 
     def _worker():
         try:
-            render_doc_thumbnail_sync(app, asset_id)
+            render_doc_thumbnail_sync(app, asset_id, skip_if_img=False)
         except Exception:
             logger.exception('DOC thumbnail worker crashed (asset %s)', asset_id)
         finally:
@@ -251,7 +263,7 @@ def force_rerender(asset_id: int) -> bool:
 
     def _worker():
         try:
-            render_doc_thumbnail_sync(app, asset_id)
+            render_doc_thumbnail_sync(app, asset_id, skip_if_img=False)
         except Exception:
             logger.exception('DOC thumbnail worker crashed (asset %s)', asset_id)
         finally:

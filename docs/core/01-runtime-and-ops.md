@@ -92,13 +92,15 @@ All steps swallow exceptions so the app boots on a broken DB; you will see fallb
 
 The scheduled task **OQB2 Server** starts the site about 15 seconds after Windows boots, whether or not anyone is signed in. The task runs `scripts/oqb-server.ps1 -Command Serve` as the Windows account that installed it, with no window (a window cannot exist at the sign-in screen). The supervisor waits until MariaDB accepts TCP connections (up to two minutes; this host's `mysql` service is Automatic), then runs `python -u run.py` — reloader on, interactive debugger off, same as a terminal. If that process exits, the supervisor starts it again after a few seconds. If port 5000 is already taken, the supervisor logs that and exits. It does not start a second server.
 
+Word runs in the same Windows session as the server. The task's process is in **session 0** (the non-interactive session, because it can start before sign-in), and hidden Word started from there is unreliable: on 2026-12-03 `Documents.Open` returned nothing for every file for minutes at a time (thumbnails, Generate IMG), while the same file opened at once from the signed-in console session. Microsoft does not support Office automation outside an interactive session. Moving the server into the signed-in session (for example a task trigger "at log on" with "Run only when user is logged on") is the user's call, because it means a restart and no site before sign-in. See [../modules/doc-format.md](../modules/doc-format.md) gotcha 19.
+
 `oqb.bat` (desktop shortcut **OQB Server**) opens the operator console:
 
 | Choice | What it does |
 |---|---|
 | Status | Boot task, listener pid, what started it, uptime, login-page health, database port, log path |
 | Check health | `GET http://127.0.0.1:5000/login` plus a TCP check of `DB_HOST` port 3306. No sign-in. |
-| View / follow log | `STORAGE_PATH\System\logs\oqb-server.log` (rotated at 10 MB, three older files). Not a cache. |
+| View / follow log | `STORAGE_PATH\System\logs\oqb-server.log` (rotated at 10 MB, three older files). Not a cache. The supervisor appends it with the file shared, so the console can write a line while the server is running. |
 | Start | Starts the boot task, or a this-sign-in-only process if the task is missing. Refuses when port 5000 is taken. |
 | Stop | Stops the site until the next reboot or a manual start. Asks first. The boot task stays installed. |
 | Restart | Stop then start. Asks first. Short outage for LAN users. |
@@ -107,7 +109,7 @@ The scheduled task **OQB2 Server** starts the site about 15 seconds after Window
 
 Read-only check, safe while users are on the site: `powershell -NoProfile -ExecutionPolicy Bypass -File D:\oqb2\scripts\oqb-server.ps1 -Command Status`
 
-Word and PDF run inside this process. Before anyone is signed in, the process has no interactive desktop, and Microsoft Word sometimes fails there. If a signed-out PDF export fails, open the console, choose **Install or repair**, and store the Windows password. Do not put that password in a file.
+Word and PDF run inside this process. Before anyone is signed in, the process has no interactive desktop, and Microsoft Word sometimes fails there. If a signed-out PDF export fails, open the console, choose **Install or repair**, and store the Windows password. Do not put that password in a file. The stored password is used the next time the server starts, not by the process that is already running.
 
 Agents do not start, stop, restart, install, or remove the task unless the user asked to operate the server. That includes `oqb.bat`, `Stop-ScheduledTask`, and `Start-ScheduledTask`.
 

@@ -149,6 +149,7 @@ None specific to MD. Rendering is synchronous per request (cached). Pandoc runs 
 12. Literal dollars must be written `\$` in MD source; an unescaped `$` opens math mode in both KaTeX and pandoc.
 13. Image alt text must stay empty in inserted images or pandoc emits a caption line in the docx.
 14. Without pandoc, MD assets render as an italic placeholder in generated docx; generation itself still succeeds.
+15. MD written by an outside chatbot is usually not OQB-format: images point at files in the bot's sandbox (`![alt](assets/x.png)`; the sanitiser drops a relative `src`, so only the alt text shows), every PDF line ends in two spaces (a hard `<br>` per line, ragged in a narrower card), and line numbers are code spans (`` ` 5` ``). The renderer is not at fault: embed the image as a data URI, join wrapped lines into paragraphs, and keep line-numbered passages as IMG/DOC.
 
 ## Related
 

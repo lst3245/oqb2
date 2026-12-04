@@ -12,7 +12,7 @@ Use Word itself through COM automation (`pywin32`) in `app/word_com.py`:
 
 - **Merge** DOC/DOCX source assets into the generated master document with `Selection.InsertFile`, stripping the source's section/page setup so the master layout wins.
 - **PDF output** via `Document.ExportAsFixedFormat` in the same Word session, produced lazily on request from My Files.
-- **DOC thumbnails** by exporting the first page to PDF and rasterising with PyMuPDF (`app/doc_thumbnails.py`), cached at `DOC_THUMBNAIL_PATH/<asset_id>.png`.
+- **DOC thumbnails** by exporting to PDF and rasterising every page (stacked, up to 10) with PyMuPDF (`app/doc_thumbnails.py`), cached at `DOC_THUMBNAIL_PATH/<asset_id>.png`.
 
 Word is a single global resource: all COM work serialises on one lock (bounded wait `WORD_COM_LOCK_TIMEOUT`), each session starts a fresh `WINWORD.EXE` and quits it on exit, and orphaned Word processes are cleaned with `psutil`. A per-job watchdog (`WORD_COM_TIMEOUT`) is registered as a setting but not yet enforced.
 

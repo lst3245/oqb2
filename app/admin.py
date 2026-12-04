@@ -19,7 +19,8 @@ from app.models import (Subject, Topic, Subtopic, Question, QuestionAsset, Chapt
 from app.utils import (admin_required, super_admin_required, subject_admin_required,
                        get_user_admin_subjects,
                        VERSIONS, VERSION_LABELS, TYPED_VERSIONS, utc_iso,
-                       validate_username, parse_marks)
+                       validate_username, parse_marks,
+                       parse_format_priority, stored_format_priority)
 from app import authz
 from app import auth_audit
 from app import md_render
@@ -381,6 +382,8 @@ def topics():
         'admin_topics.html',
         subjects=subjects,
         subject=subject,
+        subject_format_priority=(parse_format_priority(subject.preview_format_priority)
+                                 if subject else None),
         topics=topic_rows,
         topic_stats=topic_stats,
         subtopic_stats=subtopic_stats,
@@ -406,6 +409,26 @@ def set_number_prefixes(subject_id):
     return jsonify({
         'topic': bool(subject.topic_number_prefix),
         'subtopic': bool(subject.subtopic_number_prefix),
+    })
+
+
+@admin_bp.route('/subjects/<subject_id>/preview-format', methods=['POST'])
+@login_required
+@admin_required
+def set_preview_format(subject_id):
+    """Per-subject default preview format order (dashboard cards, preview
+    dialog, Present). Teachers may override it in their own browser.
+
+    Display only: generated papers use the Generate page Format Priority,
+    and it is not part of a restore point.
+    """
+    _require_subject_admin(subject_id)
+    subject = Subject.query.get_or_404(subject_id)
+    data = request.get_json(silent=True) or {}
+    subject.preview_format_priority = stored_format_priority(data.get('format_priority'))
+    db.session.commit()
+    return jsonify({
+        'format_priority': parse_format_priority(subject.preview_format_priority),
     })
 
 

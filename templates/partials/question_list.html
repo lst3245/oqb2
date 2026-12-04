@@ -101,7 +101,7 @@
             {% endfor %}
         {% elif question.preview_mode == 'html' %}
             <div class="md-preview-card" data-preview-q="{{ question.id }}" data-preview-type="QUE"
-                 data-preview-version="{{ question.preview_version or 'EN' }}">
+                 data-preview-version="{{ question.preview_version or 'EN' }}" data-preview-format="MD">
                 <div class="text-muted small fst-italic">{{ t('Rendering markdown...') }}</div>
             </div>
         {% elif question.preview_mode == 'thumbnail' and question.preview_doc_asset_id %}

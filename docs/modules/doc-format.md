@@ -1,13 +1,13 @@
 # DOC source format (Word COM)
 
-> `QuestionAsset.file_format='DOC'` is the high-fidelity, single-slot source format for content authored in Microsoft Word (MathType OLE, embedded images, native tables). Everything Word-related runs through `app/word_com.py`: one global lock, a fresh headless WINWORD.EXE per session, `Selection.InsertFile` native merge into generated documents, `ExportAsFixedFormat` PDF output, and PyMuPDF-rasterised first-page PNG thumbnails cached per asset id.
+> `QuestionAsset.file_format='DOC'` is the high-fidelity, single-slot source format for content authored in Microsoft Word (MathType OLE, embedded images, native tables). Everything Word-related runs through `app/word_com.py`: one global lock, a fresh headless WINWORD.EXE per session, `Selection.InsertFile` native merge into generated documents, `ExportAsFixedFormat` PDF output, and PyMuPDF-rasterised PNG thumbnails (every page stacked, up to 10) cached per asset id.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `app/word_com.py` | Word COM engine: `IS_AVAILABLE`, `WordComUnavailable`, `_WORD_COM_LOCK`, `word_session`, `merge_doc_into_master`/`_insert_one`, `ReusableWordSession`, `export_to_pdf` (returns `_read_page_setup`), `render_first_page_png`, `sanitize_docx_for_insertion`, `strip_docx_header_footer_refs`, `_text_area_px`, `_compute_crop_box`, `_content_bbox`, `_save_cropped_png`, `_kill_word_processes_started_after`. |
-| `app/doc_thumbnails.py` | Thumbnail lifecycle: `thumbnail_path`/`thumbnail_exists`/`delete_thumbnail`, `render_doc_thumbnail_sync` (optional shared `word=`), `BACKFILL_RENDERS_PER_SESSION`, `schedule_thumbnail`, `ensure_thumbnail` (lazy + cooldown), `force_rerender`, slot hooks `on_doc_asset_created`/`on_img_asset_created`/`on_doc_asset_deleted`/`on_img_asset_deleted`. |
+| `app/word_com.py` | Word COM engine: `IS_AVAILABLE`, `WordComUnavailable`, `_WORD_COM_LOCK`, `word_session`, `merge_doc_into_master`/`_insert_one`, `ReusableWordSession`, `export_to_pdf` (returns `_read_page_setup`), `render_doc_png` / `render_first_page_png`, `sanitize_docx_for_insertion`, `strip_docx_header_footer_refs`, `_text_area_px`, `_compute_crop_box`, `_content_bbox`, `_crop_pixmap_image`, `_save_cropped_png`, `_save_stitched_png`, `_kill_word_processes_started_after`. |
+| `app/doc_thumbnails.py` | Thumbnail lifecycle: `thumbnail_path`/`thumbnail_exists`/`delete_thumbnail`, `render_doc_thumbnail_sync` (optional shared `word=`, `skip_if_img=`), `BACKFILL_RENDERS_PER_SESSION`, `THUMBNAIL_MAX_PAGES`, `schedule_thumbnail`, `ensure_thumbnail` (lazy + cooldown), `force_rerender`, slot hooks `on_doc_asset_created`/`on_img_asset_created`/`on_doc_asset_deleted`/`on_img_asset_deleted`. |
 | `app/generator.py` | DOC branch of `add_question_content_to_doc` (marker paragraphs + `doc_insertions`), `_run_word_postprocess_single`/`_run_word_postprocess_split`, lazy PDF: `_pdf_sibling_filename`, `_build_pdf_from_docx`, `_build_pdf_zip_from_docx_zip`, route `download_pdf`. `get_viewer_asset` attaches `thumbnail_url` for DOC. |
 | `app/batch_image_gen.py` | Batch "Generate IMG from DOC/MD": `render_doc_to_pages`, `render_md_to_pages`, `stitch_vertically`, `replace_img_assets`; reuses the thumbnail crop/transparency primitives. |
 | `app/admin.py` | `upload_question_asset`/`delete_question_asset` lifecycle hooks, `rerender_doc_thumbnail`, `doc_thumbnail_backfill` (SSE), `doc_thumbnail_clear`. |
@@ -83,9 +83,9 @@ Preview path → ensure_thumbnail(asset_id):
 ```
 
 - Files: `<DOC_THUMBNAIL_PATH>/<asset_id>.png`. Keyed by **asset id**, so question renames (which change `file_path`) do not invalidate. Width `DOC_THUMBNAIL_WIDTH` (default 1000 px ≈ A4 at 96 DPI).
-- Slot check `_slot_has_img(question_id, asset_type, version)` mirrors the preview resolver's winner logic: EN-DOC and CH-IMG coexist; only an IMG in the SAME slot suppresses the DOC thumbnail. `render_doc_thumbnail_sync` re-checks and deletes a stale PNG if an IMG now wins.
+- Slot check `_slot_has_img(question_id, asset_type, version)` mirrors the built-in IMG-first order: EN-DOC and CH-IMG coexist; only an IMG in the SAME slot suppresses the **ahead-of-time** DOC thumbnail (upload / ingest hooks, backfill), and `render_doc_thumbnail_sync` (default `skip_if_img=True`) deletes a stale PNG if an IMG now wins. On-demand renders (`ensure_thumbnail`, `force_rerender`) pass `skip_if_img=False`: a teacher's preview format order ([dashboard.md](dashboard.md)) can put Word before Image, so the resolver asks for the DOC even when the slot has an IMG.
 - Trigger points: `admin.upload_question_asset` / `delete_question_asset` post-commit, `ingestor.scan_directory_stream` per file (best effort), `ingestor.sync_database` orphan cleanup, and the lazy `ensure_thumbnail` calls in `dashboard.filter_questions`, `dashboard.get_question_preview`, `generator.get_viewer_asset`.
-- Render path: `render_first_page_png` → `strip_docx_header_footer_refs` (keeps `pgSz`/`pgMar`, drops inherited PAGE footers) → `export_to_pdf` to a temp PDF → PyMuPDF page 0 at `zoom = width_px / page.rect.width` → `_save_cropped_png`.
+- Render path: `render_doc_png(..., max_pages=THUMBNAIL_MAX_PAGES)` → `strip_docx_header_footer_refs` (keeps `pgSz`/`pgMar`, drops inherited PAGE footers) → `export_to_pdf` to a temp PDF → PyMuPDF each page at `zoom = width_px / page.rect.width` → one page: `_save_cropped_png`; more: `_save_stitched_png` (each page cropped by `_crop_pixmap_image` with its own text area, stacked left-aligned like a stitched Generate IMG; falls back to page 1 alone on error). `render_first_page_png` is `render_doc_png(max_pages=1)`.
 
 ### Scheduler retry-backoff (`doc_thumbnails.py`)
 
@@ -110,7 +110,7 @@ Preview path → ensure_thumbnail(asset_id):
 6. Atomic write: `<png>.tmp` then `os.replace`; readers never see a partial file.
 7. Any exception → fall back to the raw un-cropped pixmap (`logger.exception`), so a thumbnail always lands.
 
-`render_first_page_png(..., transparent=, whiteness_threshold=, bottom_padding_px=, symmetric_horizontal_crop=, text_area_crop=)` accepts overrides; `None` values resolve from `current_app.config` via `_resolve_thumb_tunables` (module literals when no app context, e.g. unit tests).
+`render_doc_png(..., transparent=, whiteness_threshold=, bottom_padding_px=, symmetric_horizontal_crop=, text_area_crop=, max_pages=)` accepts overrides; `None` values resolve from `current_app.config` via `_resolve_thumb_tunables` (module literals when no app context, e.g. unit tests).
 
 ### Frontend polling / rerender (`base.html`)
 
@@ -194,6 +194,8 @@ External dependencies (see `../core/01-runtime-and-ops.md`): Microsoft Word (wit
 16. Extracted DOCX files may inherit a PAGE footer from the compiled source book. Thumbnail export must run `strip_docx_header_footer_refs` before Word; otherwise that glyph pins the whitespace crop to a full A4 page. Do not strip the source files themselves.
 17. Text-area crop uses **section 1** only. A later section with a different page width falls back to the ink crop for its pages (`_text_area_px` → `None`); a different-margin section of the same width is cropped with section 1's margins (ink outside still widens the box, so nothing is clipped).
 18. Long Word batches must not hold the global lock for the whole run: use `ReusableWordSession` (recycles every N uses) rather than one `word_session` around a big loop. Generate IMG and `ai_tools._LazyWord` still hold one session for their whole run — a large Generate IMG makes paper generation wait (up to `WORD_COM_LOCK_TIMEOUT`, then fail).
+19. `Documents.Open` sometimes returns `None` (no exception), and `export_to_pdf` then raises a readable `RuntimeError` after logging `Documents` / `ProtectedViewWindows` counts. The server log shows it in bursts: thumbnail backfill, Generate IMG and single-slot Gen IMG all fail on many unrelated files a few seconds apart (2026-11-26 to 2026-12-03, ~65 times), and the same files render fine later. It is the Word session, not the file. Evidence 2026-12-03: the server (scheduled task **OQB2 Server**) ran in **session 0** (non-interactive, started before sign-in); there `Documents.Open` returned `None` with `Documents=0, ProtectedViewWindows=0` (so not Protected View) at 17:00–17:06, while the same `word_com.export_to_pdf` on the same file from the signed-in console session opened it at once, and the same session-0 process had rendered ~45 files fine at 16:40. Microsoft does not support Office automation outside an interactive session; running the server in the signed-in session is the likely cure (an ops decision for the user — never restart the task yourself). Retrying inside the same session-0 burst does not help. Do not tell users their file is damaged on this evidence.
+20. Thumbnails are every page stacked (`render_doc_png`, up to `doc_thumbnails.THUMBNAIL_MAX_PAGES` = 10). PNGs cached before 2026-12-03 are page 1 only and stay that way until re-rendered (preview **Re-render** button, or Health → Force Re-render All). `docProps/app.xml` `<Pages>` cannot tell you which files are multi-page: split sources keep the parent book's count (ENG DSE 2025 P1A files all say 128).
 
 ## Related
 

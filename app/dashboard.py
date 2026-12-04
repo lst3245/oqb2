@@ -9,7 +9,8 @@ from app import authz, db
 from app.models import Question, QuestionAsset, Topic, Subtopic, Subject, Chapter, Subchapter
 from app.utils import (natural_sort, apply_multi_sort, get_user_accessible_subjects,
                        enumerate_sort_groups, GROUPING_FIELDS,
-                       parse_version_priority, VERSIONS, DEFAULT_VERSION_PRIORITY)
+                       parse_version_priority, VERSIONS, DEFAULT_VERSION_PRIORITY,
+                       parse_format_priority, preview_format_priority)
 from app.hierarchy import (
     ancestors as hier_ancestors, breadcrumb_parts, eager_load_tree,
     children as hier_children, descendants as hier_descendants,
@@ -309,6 +310,28 @@ def _build_filtered_query(params):
 _PREVIEW_FORMAT_RANK = {'IMG': 0, 'MD': 1, 'DOC': 2}
 
 
+def _format_ranks(subject_ids, override=None, override_subject=None):
+    """``{subject_id: {format: rank}}`` for the cards on one page: the
+    viewer's own order for ``override_subject``, else each subject's saved
+    default (one query for the page)."""
+    ids = sorted({s for s in subject_ids if s})
+    stored = {}
+    if ids:
+        stored = dict(Subject.query
+                      .with_entities(Subject.id, Subject.preview_format_priority)
+                      .filter(Subject.id.in_(ids)).all())
+    ranks = {}
+    for sid in ids:
+        raw = override if (override and sid == override_subject) else stored.get(sid)
+        ranks[sid] = {f: i for i, f in enumerate(parse_format_priority(raw))}
+    return ranks
+
+
+def subject_format_defaults(subjects):
+    """``{subject_id: [format, ...]}`` for the dashboard's Preview format menu."""
+    return {s.id: parse_format_priority(s.preview_format_priority) for s in subjects}
+
+
 _CARD_ASSET_TYPES = ('QUE', 'ANS', 'SOL', 'WHOLE')
 
 
@@ -450,9 +473,12 @@ def _official_scan_paths(owner, lang):
     return paths
 
 
-def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf'):
+def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
+                    format_rank=None):
     """Card payload for the dashboard list (leaf or stem header).
-    ``assets_by_question`` comes from ``_prefetch_card_assets``."""
+    ``assets_by_question`` comes from ``_prefetch_card_assets``;
+    ``format_rank`` orders formats within the winning version."""
+    format_rank = format_rank or _PREVIEW_FORMAT_RANK
     assets = assets_by_question.get(q.id, [])
     que_assets = _ranked_assets(assets, 'QUE', version_rank)
 
@@ -467,7 +493,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf'):
         best_lang = que_assets[0].version
         preview_version = best_lang
         same_lang = [a for a in que_assets if a.version == best_lang]
-        same_lang.sort(key=lambda a: (_PREVIEW_FORMAT_RANK.get(a.file_format, 99),
+        same_lang.sort(key=lambda a: (format_rank.get(a.file_format, 99),
                                       a.part_number))
         best_fmt = same_lang[0].file_format
         selected = [a for a in same_lang if a.file_format == best_fmt]
@@ -582,7 +608,8 @@ def index():
     sort_config = session.get('sort_config', [{"field": "qid", "direction": "asc"}])
     subject_roles = current_user.get_subject_roles()
     return render_template('dashboard.html', subjects=subjects, sort_config=sort_config,
-                         subject_roles=subject_roles)
+                         subject_roles=subject_roles,
+                         subject_format_defaults=subject_format_defaults(subjects))
 
 @dashboard_bp.route('/filter', methods=['POST', 'GET'])
 @login_required
@@ -639,6 +666,9 @@ def filter_questions():
         request.args.get('version_priority') or request.form.get('version_priority'),
         legacy_preferred=(request.args.get('preview_language') or request.form.get('preview_language')),
     )
+    # The viewer's own preview format order for the sidebar subject (blank =
+    # each subject's default).
+    format_override = request.args.get('format_priority') or request.form.get('format_priority')
     
     # Handle page size - default to config value or 20
     try:
@@ -727,6 +757,12 @@ def filter_questions():
     card_ids.discard(None)
     assets_by_question = _prefetch_card_assets(card_ids)
     _prefetch_card_tags(card_ids)
+    format_ranks = _format_ranks({q.subject for q in page_items},
+                                 override=format_override, override_subject=subject)
+
+    def _card(q, role):
+        return _dashboard_card(q, version_rank, assets_by_question, role=role,
+                               format_rank=format_ranks.get(q.subject))
 
     # Stem / substem checkboxes are aggregates over their descendant leaves in
     # the *whole* result set (not just this page), so ticking Q1 selects every
@@ -751,7 +787,7 @@ def filter_questions():
     for g in groups_raw:
         stem_card = None
         if g['stem'] is not None:
-            stem_card = _dashboard_card(g['stem'], version_rank, assets_by_question, role='stem')
+            stem_card = _card(g['stem'], 'stem')
             stem_card['child_count'] = len(g['leaves'])
             stem_card['is_stem'] = True
             stem_card['depth'] = 0
@@ -764,14 +800,14 @@ def filter_questions():
         seen_substems = set()
         root_id = getattr(g['stem'], 'id', None)
         for q in g['leaves']:
-            card = _dashboard_card(q, version_rank, assets_by_question, role='leaf')
+            card = _card(q, 'leaf')
             stem_obj = g['stem']
             if stem_obj is None:
                 r = hier_root(q)
                 if is_stem(r) and getattr(r, 'id', None) != q.id:
                     stem_obj = r
             if stem_obj is not None and getattr(stem_obj, 'id', None) != q.id:
-                src = stem_card or _dashboard_card(stem_obj, version_rank, assets_by_question, role='stem')
+                src = stem_card or _card(stem_obj, 'stem')
                 card['stem_qid'] = src['qid']
                 card['stem_preview'] = {
                     'id': src['id'],
@@ -798,7 +834,7 @@ def filter_questions():
                     if aid in seen_substems:
                         continue
                     seen_substems.add(aid)
-                    sub = _dashboard_card(anc, version_rank, assets_by_question, role='stem')
+                    sub = _card(anc, 'stem')
                     sub['is_stem'] = True
                     sub['depth'] = depth_i + (1 if is_block(anc) else 0)
                     sub['child_count'] = len(hier_children(anc))
@@ -842,6 +878,7 @@ def filter_questions():
     subjects = get_user_accessible_subjects()
     return render_template('dashboard.html', 
                          subjects=subjects,
+                         subject_format_defaults=subject_format_defaults(subjects),
                          questions=question_data,
                          question_groups=question_groups,
                          page=page,
@@ -1409,13 +1446,13 @@ _PREVIEW_FORMAT_ORDER = {'IMG': 0, 'MD': 1, 'DOC': 2}
 
 
 def _resolve_preview_assets(question_id, asset_type, version_priority,
-                            force_format=None):
+                            force_format=None, format_priority=None):
     """
     Pick the best asset group for a question's asset_type.
 
     Order: version priority (the ordered list, highest priority first), then
-    format (IMG > MD > DOC). All parts in the winning (version, format) group
-    are returned in part_number order.
+    format (``format_priority``; default IMG > MD > DOC). All parts in the
+    winning (version, format) group are returned in part_number order.
 
     ``force_format`` (IMG/MD/DOC) restricts the candidates to that format only
     — used by the edit-question modal's per-slot MD preview card so it renders
@@ -1434,8 +1471,11 @@ def _resolve_preview_assets(question_id, asset_type, version_priority,
     def ver_rank(a):
         return ver_rank_map.get(a.version, len(version_priority))
 
+    fmt_rank_map = ({f: i for i, f in enumerate(format_priority)}
+                    if format_priority else _PREVIEW_FORMAT_ORDER)
+
     def fmt_rank(a):
-        return _PREVIEW_FORMAT_ORDER.get(a.file_format, 99)
+        return fmt_rank_map.get(a.file_format, 99)
 
     assets.sort(key=lambda a: (ver_rank(a), fmt_rank(a), a.part_number))
     best = assets[0]
@@ -1462,6 +1502,9 @@ def get_question_preview(question_id, asset_type):
 
     Accepts `?version_priority=EN,CH,BI,ENO,CHO` (ordered, highest first).
     Legacy `?lang=EN` is still honoured as a fallback preferred version.
+    `?format_priority=MD,IMG,DOC&format_subject=ENG` is the viewer's own
+    format order, used only when it names the question's subject; otherwise
+    the subject default applies.
 
     Plus `{error: ...}` with 404 when no matching asset exists.
     """
@@ -1480,8 +1523,15 @@ def get_question_preview(question_id, asset_type):
     if force_format and force_format not in ('IMG', 'MD', 'DOC'):
         force_format = None
 
+    format_priority = preview_format_priority(
+        question.subject,
+        request.args.get('format_priority'),
+        request.args.get('format_subject'),
+    )
+
     version, file_format, selected = _resolve_preview_assets(
-        question_id, asset_type, version_priority, force_format=force_format
+        question_id, asset_type, version_priority, force_format=force_format,
+        format_priority=format_priority,
     )
     if not selected:
         return jsonify({'error': _t('Asset not found')}), 404
@@ -2303,7 +2353,7 @@ def explain_question(question_id):
 @login_required
 def doc_thumbnail(asset_id):
     """
-    Serve the cached first-page PNG thumbnail for a DOC asset.
+    Serve the cached PNG thumbnail (every page stacked) for a DOC asset.
 
     Permission: any logged-in user who has access to the question's subject;
     an orphan asset (no question row) only for a super admin. Returns 404

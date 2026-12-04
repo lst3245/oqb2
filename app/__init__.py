@@ -589,6 +589,13 @@ def create_app():
                         "ALTER TABLE subjects ADD COLUMN subtopic_number_prefix "
                         "TINYINT(1) NOT NULL DEFAULT 0"
                     ))
+                # Dashboard / Present preview format order ("MD,IMG,DOC");
+                # NULL = built-in IMG, MD, DOC.
+                if cols and 'preview_format_priority' not in cols:
+                    conn.execute(text(
+                        "ALTER TABLE subjects ADD COLUMN preview_format_priority "
+                        "VARCHAR(20) NULL"
+                    ))
         except Exception:
             pass  # pre-init DB / non-MySQL backend
 

@@ -55,6 +55,8 @@ Rules: every server-rendered `<form method="post">` still contains `{{ csrf_fiel
 | `_oqbBuildThumbHtml(url, filename, dl, aid, qid)` | DOC thumbnail card markup used by both paths above |
 | `oqbParseUtc` / `oqbFormatLocalTime` | parse API datetimes (`...Z` or legacy `YYYY-MM-DD HH:MM`) and format local `YYYY-MM-DD HH:mm` (24 h, year-first) — use for every `created_at` / `checked_at` / `verified_at` |
 | `oqbInitVersionPriorityWidget({container, hiddenInput, initial, onChange})`, `oqbNormalizeVersionPriority(list)` | drag-to-reorder Version Priority widget backed by a hidden comma `version_priority` input; defined in `partials/_version_priority_widget_js.html`, included by `base.html` and `viewer.html` |
+| `oqbInitFormatPriorityWidget({container, hiddenInput, initial, onChange})`, `oqbNormalizeFormatPriority(list)`, `oqbFormatLabel(f)`, `OQB_FORMATS` | same widget for IMG / MD / DOC (dashboard View → Preview format, Topics page default). `onChange(order)` gets the full order |
+| `oqbInitOrderWidget({container, hiddenInput, items, initial, label, itemClass, onChange})`, `oqbNormalizeOrder(list, items)` | the generic list both are built on: `items` is every value, `label(v)` returns item HTML. Each widget returns `{get(), set(list, fireChange)}` |
 
 `oqbLoadMarkdownPreviewCards` and `oqbPollDocThumbnails` run on `DOMContentLoaded` and on every `htmx:afterSwap`, so HTMX refreshes need no extra wiring.
 
@@ -79,7 +81,7 @@ The server checks the `HX-Request` header and returns only `partials/question_li
 | `partials/file_browser_{css,body,js}.html` | both file browser pages |
 | `partials/file_selector.html` | `window.OQBFileSelector.open({...})` picker modal used by PDF Import, PDF Tool, Smart Import ([../modules/file-browser.md](../modules/file-browser.md)) |
 | `partials/pdf_annotate_editor.html` | PDF Tool redact/highlight editor |
-| `partials/_version_priority_widget_js.html` | Version Priority widget |
+| `partials/_version_priority_widget_js.html` | Drag-to-reorder widgets (Version Priority, Preview format, generic order list) |
 | `partials/admin_subject_picker.html` | Topics / Chapters subject `<select>` (`endpoint`, `subjects`, `subject`) |
 | `partials/taxonomy_admin_js.html` | `oqbTaxonomyAdmin(cfg)` for Topics / Chapters. Markup contract in its header: `.tax-name` (English, `rename`) and `.tax-name-zh[data-placeholder]` (Chinese, `rename-zh`, posts only `name_zh`; **no whitespace inside the span** — the placeholder uses `:empty`) |
 | `partials/language_menu.html` | navbar globe dropdown: Interface language (English / 中文) and Topic & chapter names (English / 中文 / Both) |
@@ -161,6 +163,7 @@ The same panel pattern (Configure → Review with a dry run → Run with log) is
 | `oqb_adminTaxonomyPreview` (`'1'`/`'0'`, absent = on) | Admin → Topics numbering & MC/CQ preview switch (`oqbTaxonomyAdmin`) |
 | `oqb_adminQuestionsState` (JSON `{subject, filtersBySubject, pageSize, sort}`) | Question Management (`admin_questions/_js_state.html`); replaced `oqb_adminQuestionsFilters`, which is deleted on load. The selection is never stored. |
 | dashboard selection / scratch sets / set-builder state | `dashboard.html` (see [../modules/dashboard.md](../modules/dashboard.md)) |
+| `oqb_formatPriority` (JSON `{subject_id: "MD,IMG,DOC"}`; missing subject = subject default) | Dashboard View menu **Preview format** (`dashboard.html`); also read by `viewer.html` (`viewerAssetUrl`) |
 | Markup canvas autosave | IndexedDB, not localStorage ([../modules/markup.md](../modules/markup.md)) |
 | `oqb_chat_links` (JSON `{<token>: {session_id, created_at, updated_at, display_name, messages[≤ 60]}}`) | Public chat-link page (`static/js/chat_link.js`); a convenience copy for **Continue** / **Start new**, never sent back as history ([../modules/chat-links.md](../modules/chat-links.md)) |
 

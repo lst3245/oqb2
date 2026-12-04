@@ -1,5 +1,6 @@
 """Pure-logic tests for DOC thumbnail crop helpers. No create_app(), no Word."""
 import os
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -217,6 +218,55 @@ class StripHeaderFooterRefsTests(unittest.TestCase):
             self.assertIn('pgSz', out)
             self.assertIn('11906', out)
             self.assertIn('Which of the following statements are positive?', out)
+
+
+class RenderDocPngTests(unittest.TestCase):
+    """`render_doc_png` stacks every page; Word is replaced by a fake PDF."""
+
+    def _render(self, n_pages, **kw):
+        import fitz
+
+        def fake_export(_word, _src, pdf_path):
+            pdf = fitz.open()
+            for i in range(n_pages):
+                page = pdf.new_page(width=595, height=842)
+                page.insert_text((72, 100), f'Page {i + 1} line one', fontsize=24)
+                page.insert_text((72, 200), f'Page {i + 1} line two', fontsize=24)
+            pdf.save(pdf_path)
+            pdf.close()
+            return None
+
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        src = os.path.join(tmp, 'q.docx')
+        from docx import Document
+        Document().save(src)
+        out = os.path.join(tmp, 'out.png')
+        with mock.patch.object(word_com, '_require_available'), \
+                mock.patch.object(word_com, 'export_to_pdf', fake_export):
+            word_com.render_doc_png(None, src, out, width_px=600,
+                                    transparent=False, whiteness_threshold=250,
+                                    bottom_padding_px=10,
+                                    symmetric_horizontal_crop=False,
+                                    text_area_crop=False, **kw)
+        with Image.open(out) as im:
+            return im.size
+
+    def test_pages_are_stacked(self):
+        one_w, one_h = self._render(1)
+        three_w, three_h = self._render(3)
+        self.assertEqual(three_w, one_w)
+        self.assertEqual(three_h, 3 * one_h)
+
+    def test_max_pages_limits_the_stack(self):
+        _w, one_h = self._render(1)
+        _w, h = self._render(3, max_pages=2)
+        self.assertEqual(h, 2 * one_h)
+
+    def test_first_page_helper_is_one_page(self):
+        with mock.patch.object(word_com, 'render_doc_png') as m:
+            word_com.render_first_page_png('word', 'a.docx', 'b.png', width_px=500)
+        self.assertEqual(m.call_args.kwargs['max_pages'], 1)
 
 
 if __name__ == '__main__':

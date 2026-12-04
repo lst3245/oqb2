@@ -983,6 +983,13 @@
                                     <div id="versionPriorityWidget"></div>
                                     <small class="text-muted d-block mt-1">{{ t('Drag to reorder · top wins') }}</small>
                                 </div>
+                                <div class="dropdown-divider"></div>
+                                <div class="dropdown-header">{{ t('Preview format') }}</div>
+                                <div class="px-2 pb-1" onclick="event.stopPropagation();">
+                                    <div id="formatPriorityWidget"></div>
+                                    <small class="d-block mt-1" id="formatPriorityState"></small>
+                                    <small class="text-muted d-block">{{ t('First available format wins, within the top version') }}</small>
+                                </div>
                             </div>
                         </div>
                         </div>
@@ -1836,6 +1843,7 @@ const STORAGE_KEYS = {
     VIEW_SETTINGS: 'oqb_viewSettings',
     PREVIEW_LANGUAGE: 'oqb_previewLanguage',  // legacy (single value EN/CH) — read for fallback
     VERSION_PRIORITY: 'oqb_versionPriority',  // comma list, highest priority first
+    FORMAT_PRIORITY: 'oqb_formatPriority',  // {subject_id: "MD,IMG,DOC"}; absent = subject default
     PAGE_SIZE: 'oqb_pageSize',
     SHOW_SELECTED_ONLY: 'oqb_showSelectedOnly',
     CLEAN_READING_VIEW: 'oqb_cleanReadingView',
@@ -1914,6 +1922,14 @@ function initViewSettings() {
         initial: initialPriority,
         onChange: onVersionPriorityChange,
     });
+    formatPriorityWidget = window.oqbInitFormatPriorityWidget({
+        container: 'formatPriorityWidget',
+        initial: effectiveFormatPriority(),
+        onChange: onFormatPriorityChange,
+    });
+    renderFormatPriorityWidget();
+    document.getElementById('viewSettingsBtn')
+        ?.addEventListener('show.bs.dropdown', renderFormatPriorityWidget);
     
     // Apply initial visibility
     applyViewSettings();
@@ -1938,6 +1954,83 @@ function getVersionPriority() {
     return document.getElementById('versionPriorityInput')?.value
         || (window.OQB_DEFAULT_VERSION_PRIORITY || []).join(',');
 }
+
+// ============== PREVIEW FORMAT (per subject, browser-saved) ==============
+// The subject default comes from Admin → Topics; a teacher's own order is
+// kept per subject in localStorage and sent as `format_priority` (blank =
+// subject default). Present reads the same key.
+const SUBJECT_FORMAT_DEFAULTS = {{ subject_format_defaults | default({}) | tojson }};
+let formatPriorityWidget = null;
+
+function loadFormatOverrides() {
+    try {
+        const m = JSON.parse(localStorage.getItem(STORAGE_KEYS.FORMAT_PRIORITY) || '{}');
+        return (m && typeof m === 'object') ? m : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function currentSubjectId() {
+    return document.getElementById('subjectSelect')?.value || '';
+}
+
+// The teacher's own order for `subjectId` (default: sidebar subject), or ''.
+function getFormatPriorityOverride(subjectId) {
+    const v = loadFormatOverrides()[subjectId || currentSubjectId()];
+    return (typeof v === 'string') ? v : '';
+}
+
+function subjectFormatDefault(subjectId) {
+    return window.oqbNormalizeFormatPriority(SUBJECT_FORMAT_DEFAULTS[subjectId || currentSubjectId()] || []);
+}
+
+function effectiveFormatPriority() {
+    return window.oqbNormalizeFormatPriority(getFormatPriorityOverride() || subjectFormatDefault());
+}
+
+function saveFormatPriorityOverride(order) {
+    const sid = currentSubjectId();
+    if (!sid) return;
+    const map = loadFormatOverrides();
+    // Dragging back to the subject's order means "follow the subject" again,
+    // so a later change by the subject admin reaches this browser too.
+    if (order && order.join(',') !== subjectFormatDefault(sid).join(',')) map[sid] = order.join(',');
+    else delete map[sid];
+    localStorage.setItem(STORAGE_KEYS.FORMAT_PRIORITY, JSON.stringify(map));
+}
+
+function renderFormatPriorityWidget() {
+    if (formatPriorityWidget) formatPriorityWidget.set(effectiveFormatPriority(), false);
+    const state = document.getElementById('formatPriorityState');
+    if (!state) return;
+    if (getFormatPriorityOverride()) {
+        state.className = 'd-block mt-1 text-primary';
+        state.innerHTML = OQB.t('Your order') + ' · <a href="#" onclick="resetFormatPriority(); return false;">'
+            + OQB.t('Use subject default') + '</a>';
+    } else {
+        state.className = 'd-block mt-1 text-muted';
+        state.textContent = OQB.t('Subject default');
+    }
+}
+
+function onFormatPriorityChange(order) {
+    saveFormatPriorityOverride(order);
+    renderFormatPriorityWidget();
+    const filterForm = document.getElementById('filterForm');
+    if (filterForm) htmx.trigger(filterForm, 'submit');
+}
+
+function resetFormatPriority() {
+    onFormatPriorityChange(null);
+}
+
+// Every list request (search, pagination links) carries the order for the
+// subject it is about to show.
+document.addEventListener('htmx:configRequest', function(evt) {
+    if (!String(evt.detail.path || '').includes('{{ url_for("dashboard.filter_questions") }}')) return;
+    evt.detail.parameters['format_priority'] = getFormatPriorityOverride();
+});
 
 function onViewSettingChange() {
     applyViewSettings();
@@ -5541,6 +5634,7 @@ function triggerSearchWithPage(pageNum) {
     const filterForm = document.getElementById('filterForm');
     if (filterForm) {
         const formData = new FormData(filterForm);
+        formData.set('format_priority', getFormatPriorityOverride());
         
         fetch('{{ url_for("dashboard.filter_questions") }}?page=' + pageNum, {
             method: 'POST',
@@ -5597,6 +5691,7 @@ document.getElementById('subjectSelect').addEventListener('change', function() {
 
     // Update action buttons based on subject permission
     updatePermissionButtons();
+    renderFormatPriorityWidget();
 
     // Clear subtopics when subject changes
     document.getElementById('subtopicContainer').style.display = 'none';
@@ -5733,7 +5828,10 @@ function previewAsset(questionId, assetType) {
 
     const vp = (typeof getVersionPriority === 'function') ? getVersionPriority()
         : (window.OQB_DEFAULT_VERSION_PRIORITY || []).join(',');
-    fetch(`/dashboard/api/question/${questionId}/preview/${assetType}?version_priority=${encodeURIComponent(vp)}`)
+    let previewUrl = `/dashboard/api/question/${questionId}/preview/${assetType}?version_priority=${encodeURIComponent(vp)}`;
+    const fp = getFormatPriorityOverride();
+    if (fp) previewUrl += `&format_priority=${encodeURIComponent(fp)}&format_subject=${encodeURIComponent(currentSubjectId())}`;
+    fetch(previewUrl)
         .then(r => r.json())
         .then(data => {
             if (data.error) {

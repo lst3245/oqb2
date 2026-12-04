@@ -141,7 +141,7 @@ On the school host, double-click **OQB Server** on the desktop, or run `oqb.bat`
 
 Windows also starts the server about 15 seconds after boot, including when the computer is sitting at the sign-in screen. The boot task is named **OQB2 Server**. It has no window of its own. The log is `STORAGE_PATH\System\logs\oqb-server.log`.
 
-Menu **8** installs or repairs that task. Word and PDF are more reliable before anyone signs in if you let Task Scheduler store the Windows account password. Windows keeps the password; it is not written into the OQB folder. If PDF export fails while nobody is signed in, run menu 8 again and store the password.
+Menu **8** installs or repairs that task. Word and PDF are more reliable before anyone signs in if you let Task Scheduler store the Windows account password. Windows keeps the password; it is not written into the OQB folder. The stored password is used the next time the server starts. Restart from the console when you want the running process to pick it up. If PDF export fails while nobody is signed in, run menu 8 again and store the password.
 
 Do not also run `dev-server.bat` while the boot task is already serving port 5000.
 
@@ -221,6 +221,7 @@ The page shows **one subject at a time**. Use the subject dropdown (top right) t
 - **Delete**: the bin button. Deleting a topic removes its subtopics and un-tags linked questions.
 - **Numbering & MC/CQ preview** (switch in the card header, on by default): shows the number each topic / subtopic would get when a paper is generated with *Number topics / subtopics* (`01`, `1.1`, …, hidden ones skipped), plus MC / CQ chips and a question count for the questions tagged with it as **major** topic / subtopic. That is the suffix a generated section heading would carry. The numbers update as you drag or hide rows.
 - **Show numbers before topic names** (two switches above *Add Topic*): **Topics** (on for every subject) shows `01 Basic Algebra`; **Subtopics** (off) shows `1.1 Law of Indices`. It applies wherever teachers see topic names: the dashboard filter, question tags, the tag editor, Batch Edit and Reorder blocks. The number is ordinary text in front of the name, not a chip. Turning these off does not change generated papers — those still follow the Generate page option. The choice is saved as soon as you flip the switch.
+- **Default preview format** (drag list below the switches, like Version Priority; the top wins): which kind of file the dashboard and Present show for this subject when a question has more than one, e.g. *Markdown → Image → Word* for a subject that is moving to Markdown. Teachers can still choose their own order in the dashboard **View → Preview format** menu; theirs wins for them. Generated papers are not affected. Saved as soon as you drop an item or use an arrow.
 
 Every change saves a restore point first (see Restore Points below).
 
@@ -489,7 +490,7 @@ DOCX source assets are merged into the generated document via Microsoft Word COM
 |---|---|---|
 | `WORD_COM_TIMEOUT` | `300` | Per-job watchdog (seconds) — kill WINWORD if a single call hangs. |
 | `WORD_COM_LOCK_TIMEOUT` | `600` | Max wait for the global Word lock when another generation is running. |
-| `DOC_THUMBNAIL_PATH` | `<SYSTEM_PATH>/doc_thumbnails` | Where the cached first-page PNGs live. |
+| `DOC_THUMBNAIL_PATH` | `<SYSTEM_PATH>/doc_thumbnails` | Where the cached thumbnail PNGs live (every page of the Word file stacked, up to 10; files cached before 3 Dec 2026 show page 1 only until re-rendered). |
 | `DOC_THUMBNAIL_WIDTH` | `1000` | Render width in pixels (~A4 at 96 DPI). |
 
 **Concurrency:** only ONE Word session runs at a time per server (a module-level `threading.Lock`). Concurrent generations queue up to `WORD_COM_LOCK_TIMEOUT`; on timeout the job fails with a clear error message in the GeneratedFile row.
@@ -498,7 +499,7 @@ DOCX source assets are merged into the generated document via Microsoft Word COM
 
 **Backfilling thumbnails for an existing library:**
 - Open **Admin → Database Health** as a super admin and scroll to the **DOC Asset Thumbnails** card.
-- **Backfill Missing** walks every DOC asset and renders a PNG when one isn't already on disk. Skips slots where an IMG eclipses the DOC.
+- **Backfill Missing** walks every DOC asset and renders a PNG when one isn't already on disk. Skips slots that also have an image (those are rendered when a teacher who puts Word first opens them).
 - **Force Re-render All** wipes and regenerates every DOC thumbnail. Useful after changing `DOC_THUMBNAIL_WIDTH`, `THUMBNAIL_TRANSPARENT`, `THUMBNAIL_SYMMETRIC_HORIZONTAL_CROP`, `THUMBNAIL_TEXT_AREA_CROP`, or any other rendering tunable.
 
 **Image width.** With **Crop to page text area** on (System Settings → Thumbnails, default), every image rendered from a DOCX keeps the full width between the page margins, so all questions with the same page setup come out the same width and their text is the same size on the cards. Only the height follows the content. A picture or table that runs into the margin makes that one image a little wider; nothing is cut off. Thumbnails made before this setting existed keep their old, uneven widths until you run **Force Re-render All**. For IMGs created with **Generate IMG**, run it again with **Replace existing IMG** ticked.

@@ -30,7 +30,7 @@ from app import files_policy
 from app.models import Question, QuestionAsset, GeneratedFile, Topic, Subtopic
 from app.utils import (natural_sort, apply_multi_sort, SORT_FIELDS, enumerate_sort_groups,
                        GROUPING_FIELDS, parse_version_priority, DEFAULT_VERSION_PRIORITY,
-                       number_taxonomy)
+                       number_taxonomy, parse_format_priority, preview_format_priority)
 from app.hierarchy import (
     HIERARCHY_MODE_SELECTED, HIERARCHY_MODE_WHOLE, ancestors, breadcrumb_parts,
     eager_load_tree, is_stem, part_position_label, resolve_render_plan, root as hier_root,
@@ -579,6 +579,7 @@ def viewer():
         questions_data.append({
             'id': q.id,
             'qid': q.qid,
+            'subject': q.subject,
             'year': q.year,
             'level': q.level,
             'q_type': q.q_type,
@@ -613,6 +614,9 @@ def get_viewer_asset(question_id, asset_type):
     Accepts `?version_priority=EN,CH,BI,ENO,CHO` (ordered, highest first).
     The legacy `?lang=EN` param is still honoured as a fallback preferred
     version when no explicit priority list is supplied.
+    `?format_priority=&format_subject=` is the viewer's own format order for
+    that subject; otherwise the subject default applies. Format still ranks
+    before version here, as in the generated paper.
     """
     # WHOLE is allowed here only for the Present "Whole question" view; it is
     # read by asset id, never planned into slides or papers.
@@ -649,11 +653,16 @@ def get_viewer_asset(question_id, asset_type):
     if not assets:
         return jsonify({'error': _t('Asset not found'), 'asset_type': asset_type}), 404
     
-    # Sort by version preference and format. Priority: IMG > MD > DOC.
+    # Sort by format preference, then version.
     def version_order(asset):
         return _VER_RANK.get(asset.version, len(version_priority))
 
-    _FMT_RANK = {'IMG': 0, 'MD': 1, 'DOC': 2}
+    format_priority = preview_format_priority(
+        question.subject,
+        request.args.get('format_priority'),
+        request.args.get('format_subject'),
+    )
+    _FMT_RANK = {f: i for i, f in enumerate(format_priority)}
     def format_order(asset):
         return _FMT_RANK.get(asset.file_format, 99)
 
@@ -2281,16 +2290,7 @@ def _parse_format_priority(raw):
     """Parse a comma-separated `format_priority` form value into a 3-element
     list. Defaults to ('IMG', 'MD', 'DOC') and tolerates missing / unknown
     tokens by appending the defaults in order."""
-    valid = set(_DEFAULT_FORMAT_PRIORITY)
-    parts = [p.strip().upper() for p in (raw or '').split(',') if p.strip()]
-    out = []
-    for p in parts:
-        if p in valid and p not in out:
-            out.append(p)
-    for p in _DEFAULT_FORMAT_PRIORITY:
-        if p not in out:
-            out.append(p)
-    return out[:len(_DEFAULT_FORMAT_PRIORITY)]
+    return parse_format_priority(raw)
 
 
 # Match $$...$$ blocks (display math), greedy across newlines but non-greedy

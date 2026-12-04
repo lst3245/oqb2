@@ -4722,5 +4722,12 @@
   "Shared text ({qid})": "共用文字（{qid}）",
   "Solution · Part {label}": "題解 · 分題 {label}",
   "Solution · {label}": "題解 · {label}",
-  "This part {label}": "此分題 {label}"
+  "This part {label}": "此分題 {label}",
+  "Preview format": "預覽格式",
+  "Subject default": "科目預設",
+  "Your order": "你的排序",
+  "Use subject default": "改用科目預設",
+  "First available format wins, within the top version": "在最優先的版本中，顯示第一個可用的格式",
+  "Default preview format": "預設預覽格式",
+  "Which format the dashboard and Present show when a question has more than one (within the top version for dashboard cards). Teachers can choose their own order in the dashboard View menu. Generated papers use the Generate page Format Priority.": "題目有多於一種格式時，主頁及簡報顯示哪一種（主頁題目卡只在最優先的版本中選擇）。老師可在主頁「檢視」選單自訂次序。生成的試卷則按生成頁的「格式優先次序」。"
 }
