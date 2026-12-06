@@ -171,6 +171,14 @@ When you add a key, prefix it `oqb_` and list it here.
 
 Cookies (not localStorage, because the server renders with them): `oqb_lang` (`en` / `zh`) and `oqb_tax_lang` (`en` / `zh` / `both`), written only by `OQB.setLang`.
 
+## Mobile and touch (`base.html`)
+
+- **Installable app:** `base.html` links `/app.webmanifest` (`app/pwa.py` → `static/app.webmanifest`, `id` `/`, `start_url` `/?source=pwa`, standalone, theme `#0d6efd`) plus `theme-color`, `apple-mobile-web-app-*` and `apple-touch-icon`. Icons are PNGs in `static/img/` (`app-icon-192/512.png` framed, `app-icon-maskable-512.png` full-bleed with the logo inside the 80% safe zone, `apple-touch-icon.png` 180 px opaque), drawn from the `favicon.svg` geometry. The Markup PWA keeps its own `/manifest.webmanifest` + `/sw.js`; the main app has no service worker. Install prompts need HTTPS (`PUBLIC_ORIGIN`, live `https://oqb.mathedu.info`), not `http://host:5000`; `http://localhost` / `127.0.0.1` on the host also count as secure. Check with CDP `Page.getInstallabilityErrors` (empty on 2026-12-06).
+- **Collapsed navbar (< 992 px)** scrolls itself: `.navbar-collapse.show` is capped at `100dvh - 56px` with `overflow-y: auto`. The navbar is `sticky-top`, so without the cap the lower menu items are unreachable.
+- **Modal scrollbar cap:** a `show.bs.modal` listener replaces Bootstrap's `ScrollBarHelper.getWidth` with `min(bootstrap value, measured scrollbar width)`. Bootstrap computes `innerWidth - clientWidth`, which on a pinch-zoomed (iOS) or horizontally overflowing page is hundreds of px and gets added as modal / body padding, squeezing the dialog. Do not remove it; it covers every modal and offcanvas on pages that extend `base.html`.
+- **iOS focus zoom:** under `@supports (-webkit-touch-callout: none)` text inputs, selects and textareas are forced to 16 px (iOS zooms the page on focus below that). `-lg` controls keep their size.
+- **Touch sizes:** `@media (pointer: coarse)` enlarges `.btn-sm` / `.btn-group-sm > .btn` (padding vars + `min-width: 2.5rem`), `.btn-xs`, `.btn-close` (incl. `.modal-header`), dropdown item padding, collapsed nav links and checkboxes / radios (selector wrapped in `:where()` so page rules win). A page that sets its own button padding needs its own coarse rule (the dashboard's `.qsheet-actions` / `.qsheet-zoom` / question checkboxes do).
+
 ## Style rules
 
 - Bootstrap utilities and components first; page-specific CSS in `{% block extra_css %}`; no hex colours where a Bootstrap variable exists.

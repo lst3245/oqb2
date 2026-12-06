@@ -7,7 +7,7 @@
 | File | Role |
 |---|---|
 | `app/toolbox/markup.py` | Routes: page, iOS Shortcut download (`build_ios_share_shortcut`), share-target fallback redirect. Registered on `toolbox_bp` (`/admin/toolbox`). |
-| `app/pwa.py` | `pwa_bp` at root scope: `/manifest.webmanifest` and `/sw.js` (adds `Service-Worker-Allowed: /`, `Cache-Control: no-cache`). Flask's static route cannot set that header, hence the dedicated routes. |
+| `app/pwa.py` | `pwa_bp` at root scope: `/manifest.webmanifest` and `/sw.js` (adds `Service-Worker-Allowed: /`, `Cache-Control: no-cache`). Flask's static route cannot set that header, hence the dedicated routes. Also serves `/app.webmanifest`, the main app's manifest (not Markup's; see [../frontend/conventions.md](../frontend/conventions.md#mobile-and-touch-basehtml)). |
 | `templates/markup.html` | The whole app (HTML + CSS + JS). Does NOT extend `base.html` so the canvas owns the viewport and touch gestures. |
 | `templates/admin_toolbox.html` | Hub card linking to `toolbox.markup_tool` (shown to all users). |
 | `templates/viewer.html` | Present mode integration: `queMarkupBtn`/`ansMarkupBtn` → `openMarkupForPanel` opens `/admin/toolbox/markup?img=<url>` in a new tab. |
@@ -30,6 +30,7 @@ None. Markup stores nothing server-side. (Schema reference: `../core/03-data-mod
 | GET | `/admin/toolbox/markup/ios-shortcut.shortcut` | `@login_required` | Downloads `Markup-OQB.shortcut`. Prefers the signed file in `static/markup/`; otherwise builds an unsigned binary plist via `build_ios_share_shortcut(request.url_root)` (`Cache-Control: no-store`). |
 | POST | `/admin/toolbox/markup/share-target` | `@login_required` | Fallback when the service worker is not active: redirects to `toolbox.markup_tool?shared=1` (the image is lost; the SW path is the real one). |
 | GET | `/manifest.webmanifest` | none | `application/manifest+json` from `static/markup/`. |
+| GET | `/app.webmanifest` | none | Main-app manifest (`static/app.webmanifest`, `application/manifest+json`), linked from `base.html`. Separate `id` (`/`) from Markup's, so both can be installed. |
 | GET | `/sw.js` | none | `application/javascript` with `Service-Worker-Allowed: /` and `Cache-Control: no-cache`. |
 
 ## Business rules / invariants

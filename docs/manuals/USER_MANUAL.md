@@ -83,6 +83,16 @@ The top navigation bar has:
 
   Interface language and topic names never change which version is printed; only Paper language and Version Priority do.
 
+### Using the Question Bank on a phone
+
+On a phone the menu folds into the ☰ button at the top right; a long menu scrolls inside itself. Buttons and tick boxes are larger on touch screens, and you can pinch to zoom into a preview (such as a solution image) without the window shrinking.
+
+You can put the Question Bank on your home screen so it opens like an app, without the browser bar:
+- **Android (Chrome):** open the Question Bank, then menu ⋮ → **Install app** (or **Add to Home screen**).
+- **iPhone / iPad (Safari):** **Share** → **Add to Home Screen**.
+
+Use the address **https://oqb.mathedu.info** for this. The install option does not appear on a plain `http://…:5000` address. On iPhone the home-screen app keeps its own sign-in, so sign in once inside it. On a computer, Chrome and Edge show an install icon at the right end of the address bar (or menu → **Cast, save and share** → **Install page as app**).
+
 ---
 
 ## 2. Dashboard — Browsing & Filtering

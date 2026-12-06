@@ -247,6 +247,15 @@
     }
     @media (max-width: 575.98px) { .qact-label { display: none; } }
     @media (hover: none) { .qsheet-zoom { opacity: .85; } }
+    @media (pointer: coarse) {
+        .qsheet-actions { gap: .35rem; }
+        .qsheet-actions .btn,
+        .qsheet-rail-head .qsheet-actions .btn { padding: .45rem .6rem; min-width: 2.5rem; }
+        .qsheet-paper { padding-right: 2.75rem; }
+        .qsheet-zoom { padding: .4rem .55rem; }
+        .qsheet .question-checkbox,
+        .qsheet .stem-checkbox { width: 1.45rem; height: 1.45rem; }
+    }
 
     /* Enlarge overlay (oqbZoomQuestion): a white page on a dark backdrop. */
     .qzoom {
@@ -2090,8 +2099,26 @@ function onQuestionListRendered(target) {
 document.body.addEventListener('htmx:afterSwap', function(event) {
     if (event.detail.target.id === 'questionList') {
         onQuestionListRendered(event.detail.target);
+        const trigger = event.detail.requestConfig && event.detail.requestConfig.elt;
+        if (trigger && trigger.classList && trigger.classList.contains('pagination-link')) {
+            scrollQuestionListToTop();
+        }
     }
 });
+
+// A new page starts at the top of the Questions card (not the page top, which
+// on phones is the filter sidebar). Only scrolls up.
+function scrollQuestionListToTop() {
+    const list = document.getElementById('questionList');
+    const card = list && list.closest('.card');
+    if (!card) return;
+    const nav = document.querySelector('nav.navbar');
+    const navHeight = nav ? nav.offsetHeight : 0;
+    const target = Math.max(0, card.getBoundingClientRect().top + window.scrollY - navHeight);
+    if (window.scrollY > target) {
+        window.scrollTo({ top: target, left: 0, behavior: 'instant' });
+    }
+}
 
 // ============== FILTER MODIFICATION TRACKING ==============
 

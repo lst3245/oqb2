@@ -5,6 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ t('Online Question Bank') }}{% endblock %}</title>
     <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}?v=2" type="image/svg+xml">
+    <!-- Installable app (docs/frontend/conventions.md § Mobile) -->
+    <link rel="manifest" href="{{ url_for('pwa.app_manifest') }}">
+    <meta name="theme-color" content="#0d6efd">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="{{ t('Question Bank') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
 
     <!-- UI language: OQB.t() / OQB.setLang() (docs/modules/i18n.md). Loaded
          synchronously so inline page scripts can call OQB.t() at once. -->
@@ -76,6 +83,19 @@
         .oqb-navbar .nav-link.show {
             background: rgba(255, 255, 255, 0.15);
             color: #fff;
+        }
+        /* Collapsed (< lg) menu: the navbar is sticky, so a menu taller than
+           the screen must scroll itself or its lower items are unreachable. */
+        @media (max-width: 991.98px) {
+            .oqb-navbar .navbar-collapse.show,
+            .oqb-navbar .navbar-collapse.collapsing {
+                max-height: calc(100vh - 56px);
+                max-height: calc(100dvh - 56px);
+            }
+            .oqb-navbar .navbar-collapse.show {
+                overflow-y: auto;
+                overscroll-behavior: contain;
+            }
         }
         .oqb-brand-logo {
             height: 2rem;
@@ -718,6 +738,45 @@
             overflow-x: auto;
             overflow-y: hidden;
         }
+
+        /* iOS zooms the page when a focused field's text is under 16px. */
+        @supports (-webkit-touch-callout: none) {
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not(.form-control-lg),
+            select:not(.form-select-lg),
+            textarea {
+                font-size: 16px !important;
+            }
+        }
+
+        /* Touch screens: bring small controls close to a 40px tap target. */
+        @media (pointer: coarse) {
+            .btn-sm,
+            .btn-group-sm > .btn {
+                --bs-btn-padding-y: 0.45rem;
+                --bs-btn-padding-x: 0.7rem;
+                min-width: 2.5rem;
+            }
+            .btn-xs {
+                padding: 0.5rem 0.6rem;
+                min-width: 2.25rem;
+            }
+            .btn-close,
+            .modal-header .btn-close {
+                padding: 0.6em;
+            }
+            .dropdown-menu {
+                --bs-dropdown-item-padding-y: 0.55rem;
+            }
+            .oqb-navbar .navbar-collapse .nav-link {
+                padding-top: 0.6rem;
+                padding-bottom: 0.6rem;
+            }
+            .form-check-input:where([type="checkbox"]:not([role="switch"]), [type="radio"]) {
+                width: 1.25em;
+                height: 1.25em;
+                margin-top: 0.125em;
+            }
+        }
     </style>
     
     {% block extra_css %}{% endblock %}
@@ -877,6 +936,30 @@
 
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Bootstrap 5.3 measures the scrollbar it hides behind a modal as
+        // innerWidth - clientWidth and pads the modal by it. On a pinch-zoomed
+        // or too-wide page that difference is hundreds of px, which squeezes
+        // the dialog. Cap it at the real scrollbar width (0 for overlay bars).
+        document.addEventListener('show.bs.modal', function (e) {
+            const inst = window.bootstrap && bootstrap.Modal.getInstance(e.target);
+            const helper = inst && inst._scrollBar && Object.getPrototypeOf(inst._scrollBar);
+            if (!helper || helper._oqbCapped || typeof helper.getWidth !== 'function') return;
+            const bootstrapWidth = helper.getWidth;
+            let realWidth = null;
+            helper.getWidth = function () {
+                if (realWidth === null) {
+                    const probe = document.createElement('div');
+                    probe.style.cssText = 'position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll';
+                    document.body.appendChild(probe);
+                    realWidth = probe.offsetWidth - probe.clientWidth;
+                    probe.remove();
+                }
+                return Math.min(bootstrapWidth.call(this), realWidth);
+            };
+            helper._oqbCapped = true;
+        });
+    </script>
 
     <!-- Shared markdown preview helpers (uses KaTeX auto-render loaded in <head>) -->
     <script>
