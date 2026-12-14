@@ -63,6 +63,38 @@ def file_token(path) -> str | None:
     return version_token(getattr(st, 'st_mtime_ns', int(st.st_mtime * 1e9)), st.st_size)
 
 
+def sheet_width_css(width: int | None, widest: int | None) -> str | None:
+    """Plain CSS 2.1 ``width`` + ``max-width`` declarations for one crop sharing
+    a sheet scale with ``widest``.
+
+    Algebraically identical to ``min((width / widest) * 100%, width px)``
+    without CSS math functions (``min()`` / ``calc()``), avoiding iOS Safari /
+    WebKit replaced-element sizing quirks on ``<img>``.
+    """
+    if not width or not widest or width <= 0 or widest <= 0:
+        return None
+    w = int(width)
+    mx = int(widest)
+    if w >= mx:
+        return f'width:100%; max-width:{w}px;'
+    pct = (w / mx) * 100.0
+    return f'width:{pct:.4f}%; max-width:{w}px;'
+
+
+def apply_sheet_widths(image_lists) -> None:
+    """Stamp ``width_css`` onto every sized ``{id, w, h, v}`` dict in one
+    question sheet so the HTML arrives already scaled on first parse."""
+    all_imgs = [im for lst in image_lists if lst for im in lst]
+    widths = [im['w'] for im in all_imgs if im.get('w') and im['w'] > 0]
+    if not widths:
+        return
+    widest = max(widths)
+    for im in all_imgs:
+        css = sheet_width_css(im.get('w'), widest)
+        if css:
+            im['width_css'] = css
+
+
 def read_image_size(path) -> tuple[int, int] | None:
     """``(width, height)`` from the header, or None if the file is not a
     PNG, GIF, or JPEG we can recognise. Does not decode the pixels."""

@@ -1,7 +1,7 @@
 """
 Dashboard routes for question browsing and filtering
 """
-from flask import Blueprint, render_template, request, jsonify, session, current_app, send_file, abort, url_for, Response, g
+from flask import Blueprint, render_template, request, jsonify, session, current_app, send_file, abort, url_for, Response, g, make_response
 from flask_login import login_required, current_user
 from sqlalchemy import or_, and_, case
 from sqlalchemy.orm import selectinload
@@ -22,7 +22,7 @@ from app import md_render, source_pdf
 from app.question_scope import dashboard_qid_pattern
 from app.i18n import display_name, t as _t
 from app.tax_numbers import numbered_name, subject_numbers
-from app.image_meta import cache_control, file_token, image_info
+from app.image_meta import apply_sheet_widths, cache_control, file_token, image_info
 from app.storage import safe_join
 import os
 import re
@@ -613,6 +613,14 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
     return card
 
 
+def _no_cache_html(template_name, **context):
+    """Render HTML with ``private, no-cache`` so mobile Safari tabs / PWAs
+    do not pair a stale dashboard shell with freshly swapped HTMX partials."""
+    resp = make_response(render_template(template_name, **context))
+    resp.headers['Cache-Control'] = 'private, no-cache'
+    return resp
+
+
 @dashboard_bp.route('/')
 @login_required
 def index():
@@ -622,14 +630,14 @@ def index():
     
     if not subjects:
         # User has no subject access
-        return render_template('dashboard.html', subjects=[], sort_config=[], no_access=True)
+        return _no_cache_html('dashboard.html', subjects=[], sort_config=[], no_access=True)
     
     # Get sort config from session or use default
     sort_config = session.get('sort_config', [{"field": "qid", "direction": "asc"}])
     subject_roles = current_user.get_subject_roles()
-    return render_template('dashboard.html', subjects=subjects, sort_config=sort_config,
-                         subject_roles=subject_roles,
-                         subject_format_defaults=subject_format_defaults(subjects))
+    return _no_cache_html('dashboard.html', subjects=subjects, sort_config=sort_config,
+                          subject_roles=subject_roles,
+                          subject_format_defaults=subject_format_defaults(subjects))
 
 @dashboard_bp.route('/filter', methods=['POST', 'GET'])
 @login_required
@@ -836,7 +844,7 @@ def filter_questions():
                     'preview_format': src['preview_format'],
                     'preview_version': src['preview_version'],
                     'que_asset_ids': src['que_asset_ids'],
-                    'que_images': src.get('que_images') or [],
+                    'que_images': [dict(im) for im in (src.get('que_images') or [])],
                     'preview_doc_asset_id': src['preview_doc_asset_id'],
                     'preview_doc_filename': src['preview_doc_filename'],
                     'preview_doc_file_path': src['preview_doc_file_path'],
@@ -870,6 +878,27 @@ def filter_questions():
             question_data.append(card)
         if stem_card is not None and not leaves:
             question_data.append(stem_card)
+        if stem_card is not None:
+            main_lists = []
+            if stem_card.get('preview_mode') == 'image':
+                main_lists.append(stem_card.get('que_images'))
+            for row in rows:
+                rc = row['card']
+                if rc.get('preview_mode') == 'image':
+                    main_lists.append(rc.get('que_images'))
+            apply_sheet_widths(main_lists)
+            if stem_card.get('whole_images'):
+                apply_sheet_widths([stem_card['whole_images']])
+        else:
+            for leaf in leaves:
+                bg = leaf.get('stem_preview')
+                bg_imgs = (
+                    bg.get('que_images')
+                    if (bg and bg.get('has_que') and bg.get('preview_mode') == 'image')
+                    else None
+                )
+                leaf_imgs = leaf.get('que_images') if leaf.get('preview_mode') == 'image' else None
+                apply_sheet_widths([bg_imgs, leaf_imgs])
         question_groups.append({'stem': stem_card, 'leaves': leaves, 'rows': rows})
     
     # Select-all uses leaves only so a stem header is not double-counted.
@@ -883,33 +912,33 @@ def filter_questions():
     
     # If AJAX request, return JSON
     if request.headers.get('HX-Request'):
-        return render_template('partials/question_list.html', 
-                             questions=question_data,
-                             question_groups=question_groups,
-                             page=page,
-                             total_pages=total_pages,
-                             total=total,
-                             total_parts=total_parts,
-                             all_question_ids=all_question_ids,
-                             all_question_units=all_question_units,
-                             sort_config=sort_config,
-                             admin_subjects=admin_subjects)
+        return _no_cache_html('partials/question_list.html',
+                              questions=question_data,
+                              question_groups=question_groups,
+                              page=page,
+                              total_pages=total_pages,
+                              total=total,
+                              total_parts=total_parts,
+                              all_question_ids=all_question_ids,
+                              all_question_units=all_question_units,
+                              sort_config=sort_config,
+                              admin_subjects=admin_subjects)
     
     # Otherwise return full page
     subjects = get_user_accessible_subjects()
-    return render_template('dashboard.html', 
-                         subjects=subjects,
-                         subject_format_defaults=subject_format_defaults(subjects),
-                         questions=question_data,
-                         question_groups=question_groups,
-                         page=page,
-                         total_pages=total_pages,
-                         total=total,
-                         total_parts=total_parts,
-                         all_question_ids=all_question_ids,
-                         all_question_units=all_question_units,
-                         sort_config=sort_config,
-                         admin_subjects=admin_subjects)
+    return _no_cache_html('dashboard.html',
+                          subjects=subjects,
+                          subject_format_defaults=subject_format_defaults(subjects),
+                          questions=question_data,
+                          question_groups=question_groups,
+                          page=page,
+                          total_pages=total_pages,
+                          total=total,
+                          total_parts=total_parts,
+                          all_question_ids=all_question_ids,
+                          all_question_units=all_question_units,
+                          sort_config=sort_config,
+                          admin_subjects=admin_subjects)
 
 @dashboard_bp.route('/api/sort-groups', methods=['POST'])
 @login_required
@@ -1361,6 +1390,7 @@ def get_asset(asset_id):
         'version': asset.version,
         'url': file_url
     })
+
 
 @dashboard_bp.route('/api/asset_preview/<int:asset_id>')
 @login_required

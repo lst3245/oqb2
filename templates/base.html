@@ -1493,6 +1493,10 @@
                     delete el.dataset.docPendingId;
                     delete el.dataset.docPendingQuestionId;
                     delete el.dataset.docPollerActive;
+                    const sheet = el.closest && el.closest('.qsheet');
+                    if (sheet && typeof window.oqbFitSheetImages === 'function') {
+                        window.oqbFitSheetImages(sheet);
+                    }
                 };
                 probe.onerror = () => {
                     setTimeout(tick, _OQB_THUMB_INTERVAL_MS);

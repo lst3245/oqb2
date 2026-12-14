@@ -153,6 +153,18 @@ class EasyModeAndDashboardTemplateTests(unittest.TestCase):
         self.assertIn('payload.slots', self.dashboard_html)
         self.assertIn('Exact content sent to the AI', self.dashboard_html)
 
+    def test_sheet_intrinsic_width_prefers_server_header_over_safari_natural_width(self):
+        # iOS Safari can report subsampled physical-pixel naturalWidth (e.g. 955px
+        # for a 1940px PNG on a 3x mobile screen). _qsheetIntrinsicWidth must prefer
+        # data-natural-width over img.naturalWidth so siblings stay on one scale.
+        fn_start = self.dashboard_html.index('function _qsheetIntrinsicWidth(img)')
+        fn_end = self.dashboard_html.index('function _qsheetWidthStyle(', fn_start)
+        fn_body = self.dashboard_html[fn_start:fn_end]
+        dw_pos = fn_body.index('img.dataset.naturalWidth')
+        nat_pos = fn_body.index('img.naturalWidth')
+        self.assertLess(dw_pos, nat_pos)
+        self.assertNotIn('_img_diag', self.dashboard_html)
+
 
 if __name__ == '__main__':
     unittest.main()

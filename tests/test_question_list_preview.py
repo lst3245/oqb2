@@ -235,13 +235,23 @@ class CropBoxTests(unittest.TestCase):
         card = _card(
             id=11, has_que=True, preview_mode='image',
             que_asset_ids=[501],
-            que_images=[{'id': 501, 'w': 2022, 'h': 513, 'v': 'abc'}],
+            que_images=[{
+                'id': 501, 'w': 2022, 'h': 513, 'v': 'abc',
+                'width_css': 'width:100%; max-width:2022px;',
+            }],
         )
         html = _render([{'stem': None, 'leaves': [card], 'rows': None}], [card])
         self.assertIn('/asset/501?v=abc', html)
-        self.assertIn('width="2022"', html)
-        self.assertIn('height="513"', html)
+        self.assertIn('data-natural-width="2022"', html)
+        self.assertNotIn(' width="2022"', html)
+        self.assertNotIn(' height="513"', html)
+        self.assertIn('width:100%; max-width:2022px;', html)
+        self.assertIn('aspect-ratio:2022/513;', html)
+        self.assertIn('height:auto;', html)
         self.assertIn('loading="lazy"', html)
+        self.assertNotIn('decoding="async"', html)
+        self.assertIn("this.style.maxWidth=''", html)
+        self.assertIn("this.style.aspectRatio=''", html)
         self.assertEqual(html.count('/asset/501'), 1)
 
     def test_missing_size_omits_the_attributes(self):
@@ -251,8 +261,8 @@ class CropBoxTests(unittest.TestCase):
         )
         html = _render([{'stem': None, 'leaves': [card], 'rows': None}], [card])
         self.assertIn('/asset/502?v=tok', html)
-        self.assertNotIn('width="', html)
-        self.assertNotIn('height="', html)
+        self.assertNotIn('data-natural-width="', html)
+        self.assertNotIn('aspect-ratio:', html)
 
     def test_whole_archive_uses_the_same_crop_tag(self):
         stem = _card(
@@ -267,8 +277,9 @@ class CropBoxTests(unittest.TestCase):
             [part],
         )
         self.assertIn('/asset/77?v=def', html)
-        self.assertIn('width="1000"', html)
-        self.assertIn('height="800"', html)
+        self.assertIn('data-natural-width="1000"', html)
+        self.assertIn('width:100%; max-width:1000px;', html)
+        self.assertIn('aspect-ratio:1000/800;', html)
         self.assertIn('Whole question archive', html)
 
 

@@ -89,24 +89,27 @@
         {% endif %}
     {% endmacro %}
 
-    {# One QUE / WHOLE crop. width/height reserve the box so loading=lazy
-       only fetches the first screen; v is the file's mtime+size token. #}
-    {% macro crop_img(asset_id, v=none, w=none, h=none, alt='') %}
+    {# One QUE / WHOLE crop. width_css (plain width + max-width) and
+       aspect-ratio reserve the box before bytes arrive so loading=lazy only
+       fetches the first screen without HTML width/height or min()/calc()
+       sizing quirks in iOS Safari; oqbFitSheetImages drops aspect-ratio once
+       decoded. v is the file's mtime+size token. #}
+    {% macro crop_img(asset_id, v=none, w=none, h=none, alt='', width_css=none) %}
             <img src="{{ url_for('dashboard.get_asset_preview', asset_id=asset_id, v=v) }}"
                  class="question-image"
                  {% if alt %}alt="{{ alt }}"{% endif %}
-                 {% if w and h %}width="{{ w }}" height="{{ h }}"{% endif %}
-                 style="display:block; margin-bottom:2px;"
-                 loading="lazy" decoding="async"
+                 {% if w %}data-natural-width="{{ w }}"{% endif %}
+                 style="display:block; margin-bottom:2px;{% if width_css %} {{ width_css }}{% elif w %} width:100%; max-width:{{ w }}px;{% endif %} height:auto;{% if w and h %} aspect-ratio:{{ w }}/{{ h }};{% endif %}"
+                 loading="lazy"
                  data-fallback-label="{{ t('No Preview') }}"
-                 onerror="this.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;200&quot; height=&quot;100&quot;><rect fill=&quot;#ddd&quot; width=&quot;200&quot; height=&quot;100&quot;/><text x=&quot;50%&quot; y=&quot;50%&quot; dominant-baseline=&quot;middle&quot; text-anchor=&quot;middle&quot; fill=&quot;#999&quot;>'+this.dataset.fallbackLabel+'</text></svg>')">
+                 onerror="this.onerror=null;this.removeAttribute('data-natural-width');this.style.width='';this.style.maxWidth='';this.style.aspectRatio='';this.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;200&quot; height=&quot;100&quot;><rect fill=&quot;#ddd&quot; width=&quot;200&quot; height=&quot;100&quot;/><text x=&quot;50%&quot; y=&quot;50%&quot; dominant-baseline=&quot;middle&quot; text-anchor=&quot;middle&quot; fill=&quot;#999&quot;>'+this.dataset.fallbackLabel+'</text></svg>')">
     {% endmacro %}
 
     {% macro que_preview(question) %}
         {% if question.preview_mode == 'image' and (question.que_images or question.que_asset_ids) %}
             {% if question.que_images %}
                 {% for img in question.que_images %}
-                {{ crop_img(img.id, img.v, img.w, img.h) }}
+                {{ crop_img(img.id, img.v, img.w, img.h, '', img.width_css) }}
                 {% endfor %}
             {% else %}
                 {% for asset_id in question.que_asset_ids %}
@@ -422,7 +425,7 @@
                 <div class="stem-whole-preview">
                     {% if stem.whole_images %}
                         {% for img in stem.whole_images %}
-                        {{ crop_img(img.id, img.v, img.w, img.h, t('Whole question archive')) }}
+                        {{ crop_img(img.id, img.v, img.w, img.h, t('Whole question archive'), img.width_css) }}
                         {% endfor %}
                     {% else %}
                         {% for asset_id in stem.whole_asset_ids %}

@@ -144,9 +144,9 @@
         transition: background-color .15s ease;
     }
     /* One scale per sheet: a per-image height cap would shrink tall crops only.
-       height:auto lets the width/height attributes reserve the aspect ratio
-       instead of locking the row at the file's pixel height. */
-    .qsheet-paper .question-image { max-height: none; height: auto; }
+       object-fit:fill overrides base.html's object-fit:contain because height:auto
+       already keeps the box at the crop's natural aspect ratio. */
+    .qsheet-paper .question-image { max-height: none; height: auto; object-fit: fill; }
     .qsheet-paper .md-preview-card { max-height: none; overflow: visible; padding: 0; border: 0; background: transparent; }
     .qsheet-rail {
         min-width: 0;
@@ -2832,6 +2832,7 @@ function maybeRestoreReadingAnchor() {
         [sheet.previousElementSibling, sheet, sheet.nextElementSibling].forEach(node => {
             if (!node) return;
             node.querySelectorAll('img[loading="lazy"]').forEach(img => {
+                if (img.closest('.stem-whole-preview')) return;
                 img.loading = 'eager';
             });
         });
@@ -3572,23 +3573,42 @@ function _qsheetImageReady(img) {
     return img.complete && img.naturalWidth > 0 && !img.src.startsWith('data:');
 }
 
-// Pixel width for the shared scale. The width attribute is known before the
-// file arrives, so the first paint already has the fitted boxes; naturalWidth
-// replaces it once the image has decoded.
+// Pixel width for the shared scale. Prefer the true file-header width from
+// data-natural-width over img.naturalWidth: iOS Safari / WebKit can decode an
+// <img> at its rendered physical-pixel size (e.g. 319px @3x = 955px) and report
+// that subsampled size as naturalWidth, which would falsely shrink those crops
+// to ~45-50% relative to full-size siblings in the same sheet. Fall back to
+// naturalWidth only when the server did not emit a width (e.g. DOC thumbnails).
 function _qsheetIntrinsicWidth(img) {
     // The onerror placeholder is a data: URL; leave it out of the scale.
     if (img.src && img.src.startsWith('data:')) return 0;
+    const w = parseInt(img.dataset.naturalWidth || img.getAttribute('width'), 10);
+    if (w > 0) return w;
     if (_qsheetImageReady(img)) return img.naturalWidth;
-    const w = parseInt(img.getAttribute('width'), 10);
-    return w > 0 ? w : 0;
+    return 0;
+}
+
+// Plain CSS 2.1 width (%) + max-width (px) matches min(pct%, wpx) without
+// min()/calc() math functions (avoids WebKit/Safari replaced-element quirks).
+function _qsheetWidthStyle(w, widest) {
+    const pct = w >= widest ? '100%' : `${((w / widest) * 100).toFixed(4)}%`;
+    return { width: pct, maxWidth: `${w}px` };
 }
 
 function _qsheetFitImages(imgs) {
     if (!imgs.length) return;
     imgs.forEach(img => {
-        if (_qsheetImageReady(img) || img.dataset.qsheetFitPending) return;
+        if (_qsheetImageReady(img)) {
+            if (img.style.aspectRatio) img.style.aspectRatio = '';
+            return;
+        }
+        if (img.dataset.qsheetFitPending) return;
         img.dataset.qsheetFitPending = '1';
-        img.addEventListener('load', () => _qsheetFitImages(imgs), { once: true });
+        img.addEventListener('load', () => {
+            if (img.style.aspectRatio) img.style.aspectRatio = '';
+            const sheet = img.closest('.qsheet');
+            if (sheet) oqbFitSheetImages(sheet);
+        }, { once: true });
     });
     const measured = imgs
         .map(img => ({ img, w: _qsheetIntrinsicWidth(img) }))
@@ -3596,7 +3616,9 @@ function _qsheetFitImages(imgs) {
     if (!measured.length) return;
     const widest = Math.max(...measured.map(item => item.w));
     measured.forEach(({ img, w }) => {
-        img.style.width = `calc(min(100%, ${widest}px) * ${(w / widest).toFixed(4)})`;
+        const next = _qsheetWidthStyle(w, widest);
+        if (img.style.width !== next.width) img.style.width = next.width;
+        if (img.style.maxWidth !== next.maxWidth) img.style.maxWidth = next.maxWidth;
     });
 }
 
@@ -3657,19 +3679,19 @@ function oqbZoomQuestion(btn) {
             let nw = src ? _qsheetIntrinsicWidth(src) : _qsheetIntrinsicWidth(img);
             img.style.width = '';
             img.style.maxWidth = '100%';
+            img.style.aspectRatio = '';
             if (nw) { ratios.push([img, nw]); widest = Math.max(widest, nw); }
             if (!src || !_qsheetImageReady(src)) {
-                // Still fetching: the width attribute scales it now, and the
-                // decoded size replaces that once the file arrives.
                 img.loading = 'eager';
-                img.addEventListener('load', () => {
-                    if (!_qsheetImageReady(img)) return;
-                    const row = ratios.find(entry => entry[0] === img);
-                    if (row) row[1] = img.naturalWidth;
-                    else ratios.push([img, img.naturalWidth]);
-                    widest = Math.max(widest, img.naturalWidth);
-                    fitRatios();
-                }, { once: true });
+                if (!nw) {
+                    // No server-measured width (e.g. DOC thumbnail): use decoded size on load.
+                    img.addEventListener('load', () => {
+                        if (!_qsheetImageReady(img)) return;
+                        ratios.push([img, img.naturalWidth]);
+                        widest = Math.max(widest, img.naturalWidth);
+                        fitRatios();
+                    }, { once: true });
+                }
             }
         });
         pieces.push(clone);
@@ -8158,6 +8180,9 @@ function refreshCurrentPage() {
     if (filterForm) {
         // Collect all form data manually
         const formData = new FormData(filterForm);
+        if (typeof getFormatPriorityOverride === 'function') {
+            formData.set('format_priority', getFormatPriorityOverride());
+        }
         
         // Make direct fetch request to preserve the page
         fetch('{{ url_for("dashboard.filter_questions") }}?page=' + currentPage, {
@@ -8173,17 +8198,7 @@ function refreshCurrentPage() {
             questionList.innerHTML = html;
             // Tell htmx to process the new content so pagination links work
             htmx.process(questionList);
-            
-            // Re-initialize selection state after content update
-            if (typeof initializeSelectionState === 'function') {
-                initializeSelectionState();
-            }
-            if (typeof applyViewSettings === 'function') {
-                applyViewSettings();
-            }
-            if (typeof applyShowSelectedOnly === 'function') {
-                applyShowSelectedOnly();
-            }
+            onQuestionListRendered(questionList);
         })
         .catch(err => {
             console.error('Error refreshing page:', err);

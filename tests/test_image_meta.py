@@ -6,8 +6,8 @@ import time
 import unittest
 
 from app.image_meta import (
-    cache_control, clear_cache, file_token, image_info, read_image_size,
-    version_token,
+    apply_sheet_widths, cache_control, clear_cache, file_token, image_info,
+    read_image_size, sheet_width_css, version_token,
 )
 
 
@@ -115,6 +115,23 @@ class CacheTests(unittest.TestCase):
 
     def test_missing_file_is_none(self):
         self.assertIsNone(image_info(9, os.path.join(tempfile.gettempdir(), 'oqb-no-such-image-2')))
+
+
+class SheetWidthTests(unittest.TestCase):
+    def test_sheet_width_css_uses_plain_width_and_max_width(self):
+        self.assertEqual(sheet_width_css(2022, 2022), 'width:100%; max-width:2022px;')
+        self.assertEqual(sheet_width_css(1011, 2022), 'width:50.0000%; max-width:1011px;')
+        self.assertIsNone(sheet_width_css(None, 2022))
+        self.assertIsNone(sheet_width_css(2022, 0))
+
+    def test_apply_sheet_widths_scales_across_lists(self):
+        stem = [{'id': 1, 'w': 2000, 'h': 400, 'v': 'a'}]
+        part_a = [{'id': 2, 'w': 1000, 'h': 300, 'v': 'b'}]
+        part_b = [{'id': 3, 'w': None, 'h': None, 'v': 'c'}]
+        apply_sheet_widths([stem, part_a, part_b, None])
+        self.assertEqual(stem[0]['width_css'], 'width:100%; max-width:2000px;')
+        self.assertEqual(part_a[0]['width_css'], 'width:50.0000%; max-width:1000px;')
+        self.assertNotIn('width_css', part_b[0])
 
 
 if __name__ == '__main__':
