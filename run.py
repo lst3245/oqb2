@@ -15,4 +15,6 @@ if __name__ == '__main__':
     # Reloader stays on so code edits apply without a manual restart.
     # The interactive debugger (/console, the PIN shell) stays off: this
     # process is reachable from the internet through the reverse proxy.
-    app.run(host='0.0.0.0', port=5000, debug=True, use_debugger=False)
+    # threaded: a page of part questions is one request per crop. Still
+    # one process, so the Word lock and in-process settings are unchanged.
+    app.run(host='0.0.0.0', port=5000, debug=True, use_debugger=False, threaded=True)

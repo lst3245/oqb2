@@ -15,7 +15,10 @@ WARNING = 'No preview available'
 
 def _url_for(endpoint, **kwargs):
     if endpoint == 'dashboard.get_asset_preview':
-        return f'/asset/{kwargs["asset_id"]}'
+        url = f'/asset/{kwargs["asset_id"]}'
+        if kwargs.get('v'):
+            url += f'?v={kwargs["v"]}'
+        return url
     return f'/{endpoint}'
 
 
@@ -74,7 +77,7 @@ def _card(**over):
     return card
 
 
-def _render(groups, questions):
+def _render(groups, questions, **extra):
     env = Environment(
         loader=FileSystemLoader(str(ROOT / 'templates')),
         autoescape=select_autoescape(['html']),
@@ -83,7 +86,7 @@ def _render(groups, questions):
     env.globals['url_for'] = _url_for
     env.globals['config'] = {'AI_TOOLS_ENABLED': False}
     template = env.get_template('partials/question_list.html')
-    return template.render(
+    ctx = dict(
         questions=questions,
         question_groups=groups,
         all_question_ids=[q['id'] for q in questions],
@@ -94,6 +97,8 @@ def _render(groups, questions):
         page=1,
         admin_subjects=[],
     )
+    ctx.update(extra)
+    return template.render(**ctx)
 
 
 def _between(html, start_id, end_id=None):
@@ -207,6 +212,64 @@ class StandalonePreviewTests(unittest.TestCase):
         self.assertIn('/asset/501', html)
         self.assertNotIn(NOTE, html)
         self.assertNotIn(WARNING, html)
+
+
+class PaginationLoadingTests(unittest.TestCase):
+    def test_pager_includes_a_loading_status(self):
+        card = _card(id=1)
+        html = _render(
+            [{'stem': None, 'leaves': [card], 'rows': None}],
+            [card],
+            total_pages=3,
+            page=1,
+        )
+        self.assertIn('pagination-status', html)
+        self.assertIn('Loading page…', html)
+        self.assertIn('aria-live="polite"', html)
+        self.assertIn('data-page="2"', html)
+        self.assertIn('pagination-link', html)
+
+
+class CropBoxTests(unittest.TestCase):
+    def test_sized_crop_reserves_the_box_and_cache_token(self):
+        card = _card(
+            id=11, has_que=True, preview_mode='image',
+            que_asset_ids=[501],
+            que_images=[{'id': 501, 'w': 2022, 'h': 513, 'v': 'abc'}],
+        )
+        html = _render([{'stem': None, 'leaves': [card], 'rows': None}], [card])
+        self.assertIn('/asset/501?v=abc', html)
+        self.assertIn('width="2022"', html)
+        self.assertIn('height="513"', html)
+        self.assertIn('loading="lazy"', html)
+        self.assertEqual(html.count('/asset/501'), 1)
+
+    def test_missing_size_omits_the_attributes(self):
+        card = _card(
+            id=12, has_que=True, preview_mode='image',
+            que_images=[{'id': 502, 'w': None, 'h': None, 'v': 'tok'}],
+        )
+        html = _render([{'stem': None, 'leaves': [card], 'rows': None}], [card])
+        self.assertIn('/asset/502?v=tok', html)
+        self.assertNotIn('width="', html)
+        self.assertNotIn('height="', html)
+
+    def test_whole_archive_uses_the_same_crop_tag(self):
+        stem = _card(
+            id=1, has_que=False, has_whole=True, preview_mode=None,
+            whole_asset_ids=[77],
+            whole_images=[{'id': 77, 'w': 1000, 'h': 800, 'v': 'def'}],
+            child_count=1, depth=0, leaf_ids=[4],
+        )
+        part = _card(id=4, part='a', depth=1, breadcrumb=[{'kind': 'part', 'label': '(a)'}])
+        html = _render(
+            [{'stem': stem, 'leaves': [part], 'rows': [{'kind': 'leaf', 'card': part}]}],
+            [part],
+        )
+        self.assertIn('/asset/77?v=def', html)
+        self.assertIn('width="1000"', html)
+        self.assertIn('height="800"', html)
+        self.assertIn('Whole question archive', html)
 
 
 if __name__ == '__main__':

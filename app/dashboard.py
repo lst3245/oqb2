@@ -22,6 +22,7 @@ from app import md_render, source_pdf
 from app.question_scope import dashboard_qid_pattern
 from app.i18n import display_name, t as _t
 from app.tax_numbers import numbered_name, subject_numbers
+from app.image_meta import cache_control, file_token, image_info
 from app.storage import safe_join
 import os
 import re
@@ -473,6 +474,18 @@ def _official_scan_paths(owner, lang):
     return paths
 
 
+def _preview_images(assets):
+    """``[{id, w, h, v}]`` for the card ``<img>`` tags. One stat per file;
+    the header is read only when that file is new to this process.
+    A missing file still keeps its id so the tag 404s as it does today."""
+    out = []
+    for asset in assets:
+        full = _source_file(asset.file_path)
+        info = image_info(asset.id, full) if full else None
+        out.append(info or {'id': asset.id, 'w': None, 'h': None, 'v': None})
+    return out
+
+
 def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
                     format_rank=None):
     """Card payload for the dashboard list (leaf or stem header).
@@ -483,6 +496,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
     que_assets = _ranked_assets(assets, 'QUE', version_rank)
 
     que_asset_ids = []
+    que_images = []
     preview_mode = None
     preview_format = None
     preview_version = None
@@ -502,6 +516,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
         if best_fmt == 'IMG':
             preview_mode = 'image'
             que_asset_ids = [a.id for a in selected]
+            que_images = _preview_images(selected)
         elif best_fmt == 'MD':
             preview_mode = 'html'
         else:
@@ -522,11 +537,14 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
     # Combine). Surfaced on the group header as a view-only toggle; it is never
     # used by papers, Present slides, Explain or auto-tag.
     whole_asset_ids: list = []
+    whole_images: list = []
     if role == 'stem':
         whole_assets = _ranked_assets(assets, 'WHOLE', version_rank, file_format='IMG')
         if whole_assets:
             best = whole_assets[0].version
-            whole_asset_ids = [a.id for a in whole_assets if a.version == best]
+            whole_rows = [a for a in whole_assets if a.version == best]
+            whole_asset_ids = [a.id for a in whole_rows]
+            whole_images = _preview_images(whole_rows)
 
     r = hier_root(q)
     pdf_owner = question_root(q)
@@ -568,6 +586,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
         'whole_marks': whole_marks(q)[0] if role == 'stem' else None,
         'que_asset_id': que_asset_ids[0] if que_asset_ids else None,
         'que_asset_ids': que_asset_ids,
+        'que_images': que_images,
         'preview_mode': preview_mode,
         'preview_format': preview_format,
         'preview_version': preview_version,
@@ -579,6 +598,7 @@ def _dashboard_card(q, version_rank, assets_by_question, *, role='leaf',
         'has_sol': has_sol,
         'has_whole': bool(whole_asset_ids),
         'whole_asset_ids': whole_asset_ids,
+        'whole_images': whole_images,
         'source_pdf_url': source_pdf_url,
         'answer': q.answer,
         'comment': q.comment,
@@ -816,6 +836,7 @@ def filter_questions():
                     'preview_format': src['preview_format'],
                     'preview_version': src['preview_version'],
                     'que_asset_ids': src['que_asset_ids'],
+                    'que_images': src.get('que_images') or [],
                     'preview_doc_asset_id': src['preview_doc_asset_id'],
                     'preview_doc_filename': src['preview_doc_filename'],
                     'preview_doc_file_path': src['preview_doc_file_path'],
@@ -1350,8 +1371,15 @@ def get_asset_preview(asset_id):
     full_path = _source_file(asset.file_path)
     if full_path is None:
         return _t('File not found'), 404
-    
-    return send_file(full_path)
+
+    # ``v`` is a cache-buster (mtime + size), not an access check. A match
+    # may stay in this browser for a week; any other caller revalidates so
+    # a replaced file cannot linger under the old URL. DOC thumbnails are
+    # a different route and stay no-cache.
+    token = file_token(full_path)
+    response = send_file(full_path, conditional=True)
+    response.headers['Cache-Control'] = cache_control(request.args.get('v'), token)
+    return response
 
 
 @dashboard_bp.route('/source-pdf/<int:question_id>')

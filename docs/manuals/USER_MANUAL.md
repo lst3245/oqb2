@@ -170,7 +170,7 @@ Each card shows:
 
 ### Page Size
 
-Use the page size selector in the header bar to show 10, 20, 50, or 100 questions per page.
+Use the page size selector in the header bar to show 10, 20, 50, or 100 questions per page. The page numbers stay at the bottom of the screen as you scroll. Choosing another page fades the list and shows “Loading page…” on that bar until the new page arrives.
 
 ---
 

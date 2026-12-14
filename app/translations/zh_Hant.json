@@ -333,6 +333,7 @@
   "Leaves not yet assigned a major topic (stems excluded).": "尚未指定主要課題的葉節點（不包括題幹）。",
   "Leaves where difficulty level has not been set (stems excluded).": "尚未設定程度的葉節點（不包括題幹）。",
   "Leaves where q_type (MC/CQ) has not been set (stems excluded).": "尚未設定 q_type（MC/CQ）的葉節點（不包括題幹）。",
+  "Loading page…": "正在載入頁面…",
   "Loading statistics...": "載入統計中…",
   "Loading...": "載入中…",
   "No QIDs available for this anomaly": "此異常沒有可用的 QID",
